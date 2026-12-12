@@ -657,7 +657,10 @@ function tMess(d){
    ${inp('mess.elec.re','Erdungswiderstand RE (Ω)',d,{rr:1})}${inp('mess.elec.idnMain','größter IΔn (mA)',d,{rr:1})}</div>
    ${tt?`<p class="${tt.ok?'res-ok':'res-nok'}">TT-Bedingung RE · IΔn = ${tt.u.toFixed(1).replace('.',',')} V ${tt.ok?'≤':'>'} 50 V → ${tt.ok?'erfüllt':'NICHT erfüllt'}</p>`:''}
    <div class="row" style="margin-top:12px"><h3 style="margin:0">Sichtprüfung</h3><button class="btn sm" data-act="visAll">alle „in Ordnung“</button></div>
-   <table class="t" style="margin-top:6px"><tbody>${VISUAL.map(([k,de,it])=>`<tr><td>${de}<br><span class="hint">${it}</span></td><td style="width:170px">${cell(`mess.elec.visual.${k}`,d,{options:[['','–'],['ok','in Ordnung'],['na','nicht zutreffend'],['mangel','Mangel']]})}</td></tr>`).join('')}</tbody></table>
+   <table class="t" style="margin-top:6px"><tbody>${VISUAL.map(([k,de,it])=>{const mg=d.mess.elec.visual[k]==='mangel';return `<tr${mg?' style="background:#fdf3f3"':''}><td>${de}<br><span class="hint">${it}</span>
+     ${mg?`<div style="margin-top:6px"><input data-f="mess.elec.visualNote.${k}" value="${esc(d.mess.elec.visualNote?.[k]||'')}" placeholder="Mangel kurz beschreiben (z. B. Abdeckung Verteiler fehlt, Leiter nicht gekennzeichnet …)" style="border-color:#e3a5a5">
+       <label class="chk" style="margin-top:4px"><input type="checkbox" data-f="mess.elec.visualFixed.${k}" ${d.mess.elec.visualFixed?.[k]?'checked':''}><span>Mangel behoben</span></label></div>`:''}</td>
+     <td style="width:170px;vertical-align:top">${cell(`mess.elec.visual.${k}`,d,{rr:1,options:[['','–'],['ok','in Ordnung'],['na','nicht zutreffend'],['mangel','Mangel']]})}</td></tr>`}).join('')}</tbody></table>
    <div class="row" style="margin-top:14px"><h3 style="margin:0">Messungen je Stromkreis</h3><div class="spacer"></div><button class="btn sm" data-act="mFromSchema">Stromkreise aus Schaltschema übernehmen</button></div>
    <p class="hint">Grenzwerte: Isolationswiderstand ≥ 1 MΩ (Prüfspannung 500 V) · FI-Auslösezeit bei IΔn ≤ 300 ms · TN: Zs ≤ U₀ / Ia (B=5·In, C=10·In, D=20·In)</p>
    ${e.rows.length?`<div style="overflow:auto"><table class="t"><thead><tr><th>#</th><th>Stromkreis</th><th>Schutzorgan</th><th>mm²</th><th>R PE (Ω)</th><th>R iso (MΩ)</th><th>IΔn (mA)</th><th>t (ms)</th><th>Zs (Ω)</th><th>Bemerkung</th><th>Ergebnis</th><th></th></tr></thead><tbody>
@@ -883,6 +886,9 @@ function checkDecl(d){
   if(!d.alleg.relazione)i.push('Pflichtanlage „Materialbericht“ nicht angehakt.');
   if(!d.alleg.schema)i.push('Pflichtanlage „Schema der ausgeführten Anlage“ nicht angehakt.');
   if(!d.alleg.certificato)i.push('Pflichtanlage „Kammerauszug / Befähigungsnachweis“ nicht angehakt.');
+  if(d.mess.elec.on){const m=VISUAL.filter(([k])=>d.mess.elec.visual[k]==='mangel');
+    if(m.some(([k])=>!(d.mess.elec.visualNote?.[k]||'').trim()))i.push('Sichtprüfung: Mangel ohne Beschreibung.');
+    const open=m.filter(([k])=>!d.mess.elec.visualFixed?.[k]);if(open.length)i.push(`<span class="res-nok">Sichtprüfung: ${open.length} offene(r) Mangel – ${open.map(([,de])=>esc(de)).join('; ')}</span>`)}
   if(d.mess.elec.on&&d.mess.elec.rows.some(r=>evalElecRow(r,d.mess.elec)==='nok'))i.push('<span class="res-nok">Messprotokoll enthält nicht bestandene Messungen!</span>');
   const tt=ttCheck(d.mess.elec);if(d.mess.elec.on&&tt&&!tt.ok)i.push('<span class="res-nok">TT-Bedingung RE·IΔn ≤ 50 V nicht erfüllt!</span>');
   if(d.mess.press.on&&d.mess.press.rows.some(r=>evalPress(r)==='nok'))i.push('<span class="res-nok">Druckprüfung nicht bestanden!</span>');
@@ -998,7 +1004,7 @@ async function buildPrint(d){
       <div class="kv"><div>${L('Netzsystem','Sistema')}: <b>${esc(e.net)}</b></div><div>${L('Spannung','Tensione')}: <b>${esc(e.volt)}</b></div><div>R<sub>E</sub>: <b>${esc(e.re?e.re+' Ω':'–')}</b></div>
       ${tt?`<div style="grid-column:1/-1">R<sub>E</sub> · I<sub>Δn</sub> = ${tt.u.toFixed(1).replace('.',',')} V ${tt.ok?'≤':'>'} 50 V → <b>${tt.ok?L('erfüllt','verificato'):L('NICHT erfüllt','NON verificato')}</b></div>`:''}</div>
       <table class="dt"><thead><tr><th>${L('Sichtprüfung','Esame a vista')}</th><th style="width:90px">${L('Ergebnis','Esito')}</th></tr></thead><tbody>
-      ${VISUAL.map(([k,de,it])=>`<tr><td>${L(de,it)}</td><td>${{ok:L('i.O.','positivo'),na:L('n.z.','n.a.'),mangel:L('Mangel','difetto')}[e.visual[k]]||'–'}</td></tr>`).join('')}</tbody></table>`;
+      ${VISUAL.map(([k,de,it])=>{const mg=e.visual[k]==='mangel',note=e.visualNote?.[k],fx=e.visualFixed?.[k];return `<tr><td>${L(de,it)}${mg&&note?`<div style="margin-top:2px"><b>${L('Mangel','Difetto')}:</b> ${esc(note)}</div>`:''}</td><td>${mg?(fx?`<b>${L('Mangel – behoben','difetto – eliminato')}</b>`:`<b style="color:#b00">${L('Mangel','difetto')}</b>`):({ok:L('i.O.','positivo'),na:L('n.z.','n.a.')}[e.visual[k]]||'–')}</td></tr>`}).join('')}</tbody></table>`;
       if(e.rows.length)q+=`<table class="dt"><thead><tr><th>#</th><th>${L('Stromkreis','Circuito')}</th><th>${L('Schutz','Protezione')}</th><th>mm²</th><th>R<sub>PE</sub> Ω</th><th>R<sub>iso</sub> MΩ</th><th>I<sub>Δn</sub> mA</th><th>t ms</th><th>Z<sub>s</sub> Ω</th><th>${L('Bem.','Note')}</th><th>${L('Ergebnis','Esito')}</th></tr></thead><tbody>
       ${e.rows.map((r,i)=>{const v=evalElecRow(r,e);return `<tr><td>${i+1}</td><td>${esc(r.circ)}</td><td>${esc(r.dev)}</td><td>${esc(r.mm2)}</td><td>${esc(r.cont)}</td><td>${esc(r.riso)}</td><td>${esc(r.idn)}</td><td>${esc(r.trip)}</td><td>${esc(r.zs)}</td><td>${esc(r.note)}</td><td>${v==='ok'?L('i.O.','positivo'):v==='nok'?'<b>'+L('n.i.O.','negativo')+'</b>':''}</td></tr>`}).join('')}</tbody></table>
       <p style="font-size:8pt">${L('Grenzwerte: R<sub>iso</sub> ≥ 1 MΩ bei 500 V DC; FI-Auslösezeit bei I<sub>Δn</sub> ≤ 300 ms.','Limiti: R<sub>iso</sub> ≥ 1 MΩ a 500 V c.c.; tempo di intervento differenziale a I<sub>Δn</sub> ≤ 300 ms.')}</p>`;
