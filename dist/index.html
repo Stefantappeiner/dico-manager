@@ -274,6 +274,25 @@ function defaultCompany(){return {id:'company',name:'',owner:'',resp:'',street:'
 
 function pickResp(gew){const c=S.company;if(c.resp2&&(gew||[]).some(g=>(c.resp2Abil||[]).includes(g)))return c.resp2;return c.resp||''}
 function sigFor(co,name){return name&&co.resp2&&name.trim()===co.resp2.trim()?co.sigResp2:co.sigResp}
+function respPicker(d,f,label,cls){
+  const c=S.company;const techs=[];
+  if(c.resp)techs.push([c.resp,(c.abil||[]).filter(g=>!(c.resp2&&(c.resp2Abil||[]).includes(g)))]);
+  if(c.resp2)techs.push([c.resp2,c.resp2Abil||[]]);
+  const cur=getPath(d,f)||'';const names=techs.map(t=>t[0]);
+  const other=getPath(d,f+'Other')||(cur&&!names.includes(cur));
+  const sug=pickResp(d.gewerke);
+  const gtxt=gs=>gs.length?' – '+gs.map(g=>`${g}) ${GEW[g].s}`).join(', '):'';
+  let h=`<label class="fld ${cls||''}"><span>${label}</span><select data-f="${f}" data-sel="resp">
+    ${!cur&&!other?'<option value="" selected>– bitte wählen –</option>':''}
+    ${techs.map(([n,gs])=>`<option value="${esc(n)}" ${!other&&cur===n?'selected':''}>${esc(n)}${esc(gtxt(gs))}</option>`).join('')}
+    <option value="__other" ${other?'selected':''}>Andere Person …</option></select></label>`;
+  if(other)h+=inp(f,'Name (andere Person)',d,{});
+  let hint='';
+  if(!techs.length)hint=`<span class="hint">Techniker in den <a href="#" data-nav="company">Firmendaten</a> eintragen.</span>`;
+  else if(sug&&sug!==cur)hint=`<span class="hint" style="color:var(--warn)">💡 Vorschlag für ${d.gewerke.map(g=>GEW[g].s).join(', ')||'die gewählten Gewerke'}: <b>${esc(sug)}</b></span> <button class="btn sm" data-act="useSug" data-f="${f}">Übernehmen</button>`;
+  else if(sug&&sug===cur)hint=`<span class="hint ok">✓ passt zu den gewählten Gewerken</span>`;
+  return {field:h,hint};
+}
 function respDatalist(){const c=S.company;return `<datalist id="respList">${[c.resp,c.resp2].filter(Boolean).map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`}
 function newDecl(){
   const y=new Date().getFullYear();
@@ -313,6 +332,7 @@ function onField(e){
     else v=el.checked;
   }else if(el.type==='radio'){if(!el.checked)return;v=el.value}
   else v=el.value;
+  if(el.dataset.sel==='resp'){if(e.type!=='change')return;const f=el.dataset.f;if(v==='__other'){setPath(o,f,'');setPath(o,f+'Other',true)}else{setPath(o,f,v);setPath(o,f+'Other',false)}saveLater(store,o);rerender();return}
   setPath(o,el.dataset.f,v);
   if(el.dataset.f==='gewerke'&&scEl.dataset.scope==='decl'){const c=S.company,known=['',c.resp,c.resp2];if(known.includes(o.respTech||''))o.respTech=pickResp(o.gewerke);if(known.includes(o.mess.tester||''))o.mess.tester=pickResp(o.gewerke)}
   if(el.dataset.f==='status'&&e.type==='change')onStatusChange(o);
@@ -368,6 +388,7 @@ async function act(name,ds,ev,el){
     S.decls=S.decls.filter(q=>q.id!==x.id);await DB.del('decls',x.id);if(S.curId===x.id)S.curId=null;go('list');break}
   case 'print':{const x=S.decls.find(q=>q.id===ds.id)||d;await doPrint(x);break}
   case 'unlock':d.status='entwurf';saveLater('decls',d);render();break;
+  case 'useSug':setPath(d,ds.f,pickResp(d.gewerke));setPath(d,ds.f+'Other',false);saveLater('decls',d);render();break;
   case 'setNorms':{d.norms=[...new Set(d.gewerke)].map(g=>S.company.norms?.[g]||NORM_DEF[g]).join('; ');saveLater('decls',d);render();break}
   case 'autoAlleg':{const h=allegHints(d);for(const k in h)if(h[k])d.alleg[k]=true;saveLater('decls',d);render();toast('Pflichtanlagen angehakt');break}
   case 'quickCust':openQuickCustomer();break;
@@ -538,8 +559,7 @@ function allegHintText(d,k){
 function tErkl(d){
   const pm=d.project.mode;
   return `<div class="card"><h3 style="margin-top:0">Erklärung (DICHIARA)</h3>
-  <div class="grid">${inp('respTech','Technischer Verantwortlicher (responsabile tecnico)',d,{cls:'w2',list:'respList'})}</div>${respDatalist()}
-  ${S.company.resp2?`<p class="hint">Auswahl: ${esc(S.company.resp)} oder ${esc(S.company.resp2)} – Feld leeren und Pfeil/Doppelklick für Liste. Unterschrift wird passend gedruckt.</p>`:''}
+  ${(()=>{const r=respPicker(d,'respTech','Technischer Verantwortlicher (responsabile tecnico)','w2');return `<div class="grid">${r.field}</div><div class="row" style="margin-top:6px;align-items:center">${r.hint}</div>`})()}
   <h3>Projekt</h3>
   <div class="row" style="gap:18px">
     ${[['tecnico','vom techn. Verantwortlichen (unter Projektpflichtgrenze, Art. 5 c.1)'],['prof','von befähigtem Freiberufler (Art. 5 c.2)'],['none','kein Projekt']].map(([k,t])=>`<label class="chk"><input type="radio" name="pm" data-f="project.mode" value="${k}" data-rr ${pm===k?'checked':''}><span>${t}</span></label>`).join('')}
@@ -593,7 +613,7 @@ function resCell(v){return v==='ok'?'<span class="res-ok">✓ i.O.</span>':v==='
 function tMess(d){
   const m=d.mess,e=m.elec,p=m.press,f=m.flue;const tt=ttCheck(e);
   return `<div class="card"><h3 style="margin-top:0">Prüfung allgemein</h3><div class="grid">
-   ${inp('mess.date','Prüfdatum',d,{type:'date'})}${inp('mess.tester','Prüfer',d,{list:'respList'})}${respDatalist()}${inp('mess.instrument','Messgerät (Hersteller/Typ)',d)}${inp('mess.serial','Seriennummer',d)}${inp('mess.calib','Kalibriert am / bis',d)}</div>
+   ${inp('mess.date','Prüfdatum',d,{type:'date'})}${respPicker(d,'mess.tester','Prüfer').field}${inp('mess.instrument','Messgerät (Hersteller/Typ)',d)}${inp('mess.serial','Seriennummer',d)}${inp('mess.calib','Kalibriert am / bis',d)}</div>
    <div class="row" style="margin-top:10px;gap:20px">${chk('mess.elec.on','Elektrische Prüfung (CEI 64-8/6)',d,{rr:1})}${chk('mess.press.on','Druck-/Dichtheitsprüfung',d,{rr:1})}${chk('mess.flue.on','Abgas-/Verbrennungsanalyse',d,{rr:1})}</div></div>
   ${e.on?`<div class="card"><h3 style="margin-top:0">Elektrische Prüfung – Verifiche CEI 64-8/6</h3>
    <div class="grid">${sel('mess.elec.net','Netzsystem',d,[['TT','TT'],['TN-S','TN-S'],['TN-C-S','TN-C-S'],['IT','IT']],{rr:1})}${inp('mess.elec.volt','Nennspannung',d)}
