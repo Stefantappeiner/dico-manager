@@ -84,6 +84,8 @@ table.t td input,table.t td select{padding:4px 6px;font-size:13px}
 #modal .box{background:#fff;border-radius:12px;padding:20px;max-width:92vw;max-height:92vh;overflow:auto;min-width:420px}
 #updBar{position:fixed;top:0;left:215px;right:0;background:#e8f5ec;border-bottom:1px solid #b9e2c8;color:#145f34;padding:9px 20px;display:flex;gap:12px;align-items:center;z-index:40}
 #updBar.hidden{display:none}
+#normBar{position:fixed;bottom:0;left:215px;right:0;background:#e8f0fc;border-top:1px solid #b6cdf0;color:#14406f;padding:9px 20px;display:flex;gap:12px;align-items:center;z-index:40}
+#normBar.hidden{display:none}
 body.upd #main{padding-top:62px}
 #toast{position:fixed;bottom:18px;right:18px;background:#14233a;color:#fff;padding:9px 16px;border-radius:8px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:60}
 #toast.show{opacity:1}
@@ -185,6 +187,7 @@ body.upd #main{padding-top:62px}
 <div id="modal" class="hidden"></div>
 <div id="toast"></div>
 <div id="updBar" class="hidden"></div>
+<div id="normBar" class="hidden"></div>
 
 <script>
 'use strict';
@@ -198,7 +201,8 @@ const GEW = {
   f:{s:'Aufzüge',de:'Hebeanlagen für Personen oder Sachen (Aufzüge, Lastenaufzüge, Rolltreppen u. Ä.)',it:'impianti di sollevamento di persone o di cose per mezzo di ascensori, di montacarichi, di scale mobili e simili'},
   g:{s:'Brandschutz',de:'Brandschutzanlagen',it:'impianti di protezione antincendio'}
 };
-const NORM_DEF = {a:'CEI 64-8; CEI 0-21; CEI EN 61439-3',b:'CEI 100-7; CEI 64-100/2',c:'UNI EN 12828; UNI 10412-1; UNI 10339',d:'UNI 9182; UNI EN 806-1÷5; UNI EN 12056',e:'UNI 7129-1÷5; UNI 11137',f:'UNI EN 81-20; UNI EN 81-50',g:'UNI 10779; UNI 9795; UNI EN 12845'};
+const NORMS_URL='https://raw.githubusercontent.com/Stefantappeiner/dico-manager/main/normen.json';
+const NORM_DEF = {a:'CEI 64-8:2024; CEI 0-21:2026; CEI EN 61439-3',b:'CEI 100-7; CEI 64-100/2',c:'UNI EN 12828:2014; UNI 10412-1; UNI 10339',d:'UNI 9182:2014; UNI EN 806-1÷5; UNI EN 12056',e:'UNI 7129-1÷5:2015; UNI 11137:2019',f:'UNI EN 81-20; UNI EN 81-50',g:'UNI 10779; UNI 9795; UNI EN 12845'};
 const ART = [['neu','neue Anlage','nuovo impianto'],['umbau','Umbau','trasformazione'],['erw','Erweiterung','ampliamento'],['wart','außerordentliche Instandhaltung','manutenzione straordinaria'],['andere','andere','altro']];
 const USE = [['ind','Industrie','industriale'],['civ','Wohn-/Zivilbau','civile'],['com','Handel','commercio'],['alt','andere Nutzung','altri usi']];
 const ALLEG = [
@@ -467,6 +471,10 @@ async function act(name,ds,ev,el){
   case 'export':exportAll();break;
   case 'closeModal':closeModal();break;
   case 'updCheck':checkUpdate(true);break;
+  case 'normCheck':checkNorms(true);break;
+  case 'normShow':showNormDiff();break;
+  case 'normApply':applyNorms();break;
+  case 'normLater':S.company.normsDismissed=S.normsRemote?.stand;saveLater('settings',S.company);$('#normBar').classList.add('hidden');break;
   case 'updInstall':installUpdate();break;
   case 'updLater':$('#updBar').classList.add('hidden');document.body.classList.remove('upd');break;
   }
@@ -1058,7 +1066,7 @@ function vCompany(){
    Beispiele: <code>{JJJJ}/{NNN}</code> → 2026/001 · <code>DiCo-{JJ}-{NNNN}</code> → DiCo-26-0001 · <code>{G}-{JJJJ}-{NNN}</code> → A-2026-001</p>
    <div id="numPrev" class="numprev">${numPreviewHTML()}</div>
    <p class="hint">Bestehende Erklärungen behalten ihre Nummer. Einzelne Nummern lassen sich in der Erklärung ändern oder mit „neu vergeben“ neu ziehen.</p>
-   <h3>Standardnormen je Gewerk</h3><div class="grid">${Object.keys(GEW).map(k=>inp('norms.'+k,`${k}) ${GEW[k].s}`,c,{cls:'w2'})).join('')}</div></div>
+   <div class="row" style="align-items:center;margin-top:16px"><h3 style="margin:0">Standardnormen je Gewerk</h3><span class="hint">${c.normsStand?'Stand der Normenliste: '+fmtD(c.normsStand):'noch nicht abgeglichen'}</span><div class="spacer"></div><button class="btn sm" data-act="normCheck">Auf aktuelle Normen prüfen</button></div><div class="grid">${Object.keys(GEW).map(k=>inp('norms.'+k,`${k}) ${GEW[k].s}`,c,{cls:'w2'})).join('')}</div></div>
   </div>`;
 }
 
@@ -1095,6 +1103,45 @@ async function importAll(file){
 }
 async function storeInfo(){const el=$('#storeInfo');if(!el)return;if(navigator.storage?.estimate){const e=await navigator.storage.estimate();el.textContent=`Belegt: ${fmtSize(e.usage||0)} von ca. ${fmtSize(e.quota||0)} verfügbar.`}else el.textContent='Keine Angabe verfügbar.'}
 new MutationObserver(()=>{if($('#storeInfo')&&$('#storeInfo').textContent.startsWith('wird'))storeInfo()}).observe(document.getElementById('main'),{childList:true});
+
+/* ================= Normen-Aktualisierung ================= */
+async function checkNorms(manual){
+  try{
+    const r=await fetch(NORMS_URL+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);
+    const j=await r.json();S.normsRemote=j;
+    const c=S.company;const diff=Object.keys(j.normen||{}).filter(g=>(c.norms?.[g]||'').trim()!==String(j.normen[g]).trim());
+    if(!diff.length){c.normsStand=j.stand;saveLater('settings',c);if(manual)toast('Standardnormen sind aktuell (Stand '+fmtD(j.stand)+')');if(S.view==='company')render();return}
+    if(!manual&&c.normsDismissed===j.stand)return;
+    const bar=$('#normBar');bar.innerHTML=`<b>📘 Aktualisierte Normenliste verfügbar</b><span class="hint" style="color:#14406f">(Stand ${fmtD(j.stand)} · ${diff.length} Gewerk(e) betroffen)</span><div class="spacer"></div><button class="btn sm pri" data-act="normShow">Ansehen</button><button class="btn sm" data-act="normLater">Später</button>`;
+    bar.classList.remove('hidden');if(manual)showNormDiff();
+  }catch(e){if(manual)toast('Normenliste konnte nicht geladen werden (Internet?): '+(e.message||e))}
+}
+function showNormDiff(){
+  const j=S.normsRemote;if(!j)return;const c=S.company;
+  const gs=Object.keys(j.normen).filter(g=>(c.norms?.[g]||'').trim()!==String(j.normen[g]).trim());
+  S.tmp={sel:Object.fromEntries(gs.map(g=>[g,true])),drafts:true};
+  const drafts=S.decls.filter(d=>d.status==='entwurf').length;
+  openModal(`<h2 style="margin-top:0">Normenliste aktualisieren <span class="hint">Stand ${fmtD(j.stand)}</span></h2>
+   <div data-scope="tmp"><table class="t" style="max-width:900px"><thead><tr><th></th><th>Gewerk</th><th>bisher</th><th>neu</th></tr></thead><tbody>
+   ${gs.map(g=>`<tr><td><input type="checkbox" style="width:auto" data-f="sel.${g}" checked></td><td><b>${g}) ${esc(GEW[g].s)}</b></td>
+     <td style="color:#888;text-decoration:line-through">${esc(c.norms?.[g]||'–')}</td>
+     <td><b>${esc(j.normen[g])}</b>${j.aenderungen?.[g]?`<div class="hint">${esc(j.aenderungen[g])}</div>`:''}</td></tr>`).join('')}
+   </tbody></table>
+   ${drafts?`<div style="margin-top:10px">${chk('drafts',`auch in den ${drafts} offenen Entwürfen aktualisieren (abgeschlossene Erklärungen bleiben unverändert)`,S.tmp)}</div>`:''}</div>
+   <p class="hint">Bitte kurz prüfen – die Liste ist eine Hilfe und ersetzt nicht die fachliche Kontrolle.</p>
+   <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="closeModal">Abbrechen</button><button class="btn pri" data-act="normApply">Ausgewählte übernehmen</button></div>`);
+}
+function applyNorms(){
+  const j=S.normsRemote,c=S.company,t=S.tmp;const take=Object.keys(t.sel||{}).filter(g=>t.sel[g]);
+  const oldN={...c.norms};
+  take.forEach(g=>{c.norms[g]=j.normen[g]});c.normsStand=j.stand;c.normsDismissed=j.stand;saveLater('settings',c);
+  let n=0;
+  if(t.drafts)S.decls.filter(d=>d.status==='entwurf').forEach(d=>{let s=d.norms||'',ch=false;
+    take.forEach(g=>{if(d.gewerke.includes(g)&&oldN[g]&&s.includes(oldN[g])){s=s.replace(oldN[g],j.normen[g]);ch=true}});
+    if(ch){d.norms=s;saveLater('decls',d);n++}});
+  closeModal();$('#normBar').classList.add('hidden');document.body.classList.remove('upd');render();
+  toast(`${take.length} Gewerk(e) aktualisiert`+(n?`, ${n} Entwürfe angepasst`:''));
+}
 
 /* ================= Auto-Update (Tauri) ================= */
 const TAURI=window.__TAURI__;
@@ -1137,6 +1184,7 @@ async function loadAll(){
   render();
   if(TAURI&&TAURI.app){try{S.version=await TAURI.app.getVersion();$('#appVer').textContent='Version '+S.version}catch(_){}}
   setTimeout(()=>checkUpdate(false),3000);
+  setTimeout(()=>checkNorms(false),5000);
 })();
 </script>
 </body>
