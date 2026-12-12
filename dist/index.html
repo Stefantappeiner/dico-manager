@@ -76,6 +76,7 @@ table.t td input,table.t td select{padding:4px 6px;font-size:13px}
 .grp{border:1px solid var(--line);border-radius:8px;padding:10px;margin:10px 0;background:#fafbfd}
 .grp-h{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:6px}
 .grp-h .fld{width:110px}
+.grp-h .fld.w-dev{width:160px}
 .empty{padding:30px;text-align:center;color:var(--mut)}
 .att-thumb{width:46px;height:46px;object-fit:cover;border-radius:4px;border:1px solid var(--line)}
 #modal{position:fixed;inset:0;background:rgba(15,25,40,.45);display:flex;align-items:center;justify-content:center;z-index:50}
@@ -346,7 +347,7 @@ async function act(name,ds,ev,el){
   case 'bAdd':d.boards.push({name:d.boards.length?'Unterverteiler '+d.boards.length:'Hauptverteiler',net:'TT 230 V 1~',kw:'3',feed:'FG16OR16 3G6',main:'Lasttrennschalter 2P 40 A',spd:false,groups:[]});S.schemaBoard=d.boards.length-1;saveLater('decls',d);render();break;
   case 'bDel':if(!confirm('Verteiler löschen?'))return;d.boards.splice(+ds.b,1);S.schemaBoard=0;saveLater('decls',d);render();break;
   case 'bSel':S.schemaBoard=+ds.b;render();break;
-  case 'gAdd':{const b=d.boards[+ds.b];const rcd=ds.rcd==='1',rcbo=ds.rcd==='rcbo';b.groups.push({rcd,rcbo,label:rcd?'FI '+(b.groups.filter(g=>g.rcd).length+1):'',In:'40',idn:'30',type:'A',poles:'2',circuits:[]});saveLater('decls',d);render();break}
+  case 'gAdd':{const b=d.boards[+ds.b];const rcd=ds.rcd==='1',rcbo=ds.rcd==='rcbo';b.groups.push({rcd,rcbo,head:'rcd',ch:'C',label:rcd?'FI '+(b.groups.filter(g=>g.rcd).length+1):'',In:'40',idn:'30',type:'A',poles:'2',circuits:[]});saveLater('decls',d);render();break}
   case 'gDel':d.boards[+ds.b].groups.splice(+ds.g,1);saveLater('decls',d);render();break;
   case 'gUp':{const gs=d.boards[+ds.b].groups,i=+ds.g;if(i>0){[gs[i-1],gs[i]]=[gs[i],gs[i-1]];saveLater('decls',d);render()}break}
   case 'cAdd':{const g=d.boards[+ds.b].groups[+ds.g];const p=g.circuits[g.circuits.length-1];g.circuits.push(p?{...p,name:''}:g.rcbo?{name:'',dev:'RCBO',ch:'C',In:'16',poles:'2',idn:'30',rtype:'A',cable:'FG17 3G2,5',len:''}:{name:'',dev:'LS',ch:'C',In:'16',poles:'1',idn:'30',rtype:'A',cable:'FG17 3G2,5',len:''});saveLater('decls',d);render();break}
@@ -596,8 +597,8 @@ function tSchema(d){
    <div class="row" style="margin-top:8px">${chk(`boards.${bi}.spd`,'Überspannungsschutz (SPD)',d)}<div class="spacer"></div>
    <button class="btn sm" data-act="svgExport" data-b="${bi}">SVG exportieren</button><button class="btn sm del" data-act="bDel" data-b="${bi}">Verteiler löschen</button></div>
    ${b.groups.map((g,gi)=>`<div class="grp"><div class="grp-h">
-      <b style="align-self:center;width:auto">${g.rcd?'FI-Gruppe':g.rcbo?'FI/LS-Kombischalter (RCBO)':'Ohne FI (direkt)'}</b>
-      ${g.rcd?`${inp(`boards.${bi}.groups.${gi}.label`,'Bez.',d)}${inp(`boards.${bi}.groups.${gi}.In`,'In (A)',d)}${inp(`boards.${bi}.groups.${gi}.idn`,'IΔn (mA)',d)}
+      <b style="align-self:center;width:auto">${g.rcd?(g.head==='rcbo'?'FI/LS-Gruppe':'FI-Gruppe'):g.rcbo?'FI/LS-Kombischalter (RCBO)':'Ohne FI (direkt)'}</b>
+      ${g.rcd?`${sel(`boards.${bi}.groups.${gi}.head`,'Gerät',d,[['rcd','FI-Schalter (rein)'],['rcbo','FI/LS-Kombi']],{rr:1,cls:'w-dev'})}${g.head==='rcbo'?sel(`boards.${bi}.groups.${gi}.ch`,'Char.',d,[['B','B'],['C','C'],['D','D'],['K','K']]):''}${inp(`boards.${bi}.groups.${gi}.label`,'Bez.',d)}${inp(`boards.${bi}.groups.${gi}.In`,'In (A)',d)}${inp(`boards.${bi}.groups.${gi}.idn`,'IΔn (mA)',d)}
       ${sel(`boards.${bi}.groups.${gi}.type`,'Typ',d,[['AC','AC'],['A','A'],['F','F'],['B','B']])}${sel(`boards.${bi}.groups.${gi}.poles`,'Pole',d,[['2','2P'],['4','4P']])}`:''}
       <div class="spacer"></div>${gi>0?`<button class="btn sm" data-act="gUp" data-b="${bi}" data-g="${gi}">↑</button>`:''}<button class="btn sm del" data-act="gDel" data-b="${bi}" data-g="${gi}">Gruppe löschen</button></div>
       ${g.circuits.length?`<table class="t"><thead><tr><th>#</th><th>Stromkreis</th><th>Gerät</th><th>Char.</th><th>In (A)</th><th>Pole</th>${g.circuits.some(c=>c.dev==='RCBO')?'<th>IΔn (mA)</th><th>FI-Typ</th>':''}<th>Leitung</th><th>Länge (m)</th><th></th></tr></thead><tbody>
@@ -624,7 +625,7 @@ function svgBoard(b){
   const brk=(x,y1,y2,kind)=>{let s='';
     if(kind==='Sich'){return L(x,y1,x,y1+8)+`<rect x="${x-5}" y="${y1+8}" width="10" height="${y2-y1-16}" fill="#fff" stroke="#000" stroke-width="1.2"/>`+L(x,y1+8,x,y2-8,.8)+L(x,y2-8,x,y2)}
     s+=L(x,y1,x,y1+10);
-    if(kind!=='TS')s+=L(x-3.5,y1+6.5,x+3.5,y1+13.5)+L(x-3.5,y1+13.5,x+3.5,y1+6.5);
+    if(kind!=='TS'&&kind!=='rcd')s+=L(x-3.5,y1+6.5,x+3.5,y1+13.5)+L(x-3.5,y1+13.5,x+3.5,y1+6.5);
     s+=L(x,y2-10,x,y2)+L(x,y2-10,x-12,y1+13);
     if(kind==='rcd'||kind==='RCBO'){const ym=(y1+y2)/2;s+=L(x-7,ym,x-20,ym,1,'stroke-dasharray="2,2"')+`<ellipse cx="${x-25}" cy="${ym}" rx="5" ry="8" fill="#fff" stroke="#000" stroke-width="1"/>`}
     return s};
@@ -639,8 +640,8 @@ function svgBoard(b){
   s+=L(xi,124,xi,YB)+L(xi,YB,W-12,YB,3);
   if(b.spd){const xs=X0+COLW/2;s+=L(xs,YB,xs,166)+`<rect x="${xs-8}" y="166" width="16" height="26" fill="#fff" stroke="#000"/>`+L(xs,170,xs,186,1)+`<path d="M${xs-3},182 L${xs},188 L${xs+3},182" fill="none" stroke="#000"/>`+L(xs,192,xs,210)+L(xs-9,210,xs+9,210,1.5)+L(xs-6,214,xs+6,214,1.2)+L(xs-3,218,xs+3,218,1)+T(xs,234,'SPD',{anchor:'middle',fs:9})}
   groups.forEach((g,gi)=>{const p=pos[gi];const xc=(p.xs[0]+p.xs[p.n-1])/2;let ytop=YB;
-    if(g.rcd){s+=L(xc,YB,xc,168)+brk(xc,168,204,'rcd')+ticks(xc,209,g.poles)+L(xc,204,xc,232);
-      s+=T(xc+8,182,g.label||'FI',{fs:8.5,bold:1})+T(xc+8,192,`${g.In||''} A ${g.poles||2}P`,{fs:8})+T(xc+8,202,`${g.idn||''} mA Typ ${g.type||''}`,{fs:8});
+    if(g.rcd){const kombi=g.head==='rcbo';s+=L(xc,YB,xc,168)+brk(xc,168,204,kombi?'RCBO':'rcd')+ticks(xc,209,g.poles)+L(xc,204,xc,232);
+      s+=T(xc+8,182,g.label||'FI',{fs:8.5,bold:1})+T(xc+8,192,kombi?`FI/LS ${g.ch||'C'}${g.In||''} ${g.poles||2}P`:`${g.In||''} A ${g.poles||2}P`,{fs:8})+T(xc+8,202,`${g.idn||''} mA Typ ${g.type||''}`,{fs:8});
       if(p.n>1)s+=L(p.xs[0],232,p.xs[p.n-1],232,2.2);ytop=232}
     if(!g.circuits.length){s+=T(p.xs[0],ytop+30,'(leer)',{anchor:'middle',fs:8});return}
     g.circuits.forEach((c,ci)=>{const cx=p.xs[ci];s+=L(cx,ytop,cx,YD)+brk(cx,YD,YD+36,c.dev)+ticks(cx,YD+44,c.poles)+L(cx,YD+36,cx,330)+`<path d="M${cx-4},324 L${cx},332 L${cx+4},324" fill="none" stroke="#000"/>`;
