@@ -342,10 +342,10 @@ async function act(name,ds,ev,el){
   case 'bAdd':d.boards.push({name:d.boards.length?'Unterverteiler '+d.boards.length:'Hauptverteiler',net:'TT 230 V 1~',kw:'3',feed:'FG16OR16 3G6',main:'Lasttrennschalter 2P 40 A',spd:false,groups:[]});S.schemaBoard=d.boards.length-1;saveLater('decls',d);render();break;
   case 'bDel':if(!confirm('Verteiler löschen?'))return;d.boards.splice(+ds.b,1);S.schemaBoard=0;saveLater('decls',d);render();break;
   case 'bSel':S.schemaBoard=+ds.b;render();break;
-  case 'gAdd':{const b=d.boards[+ds.b];const rcd=ds.rcd==='1';b.groups.push({rcd,label:rcd?'FI '+(b.groups.filter(g=>g.rcd).length+1):'',In:'40',idn:'30',type:'A',poles:'2',circuits:[]});saveLater('decls',d);render();break}
+  case 'gAdd':{const b=d.boards[+ds.b];const rcd=ds.rcd==='1',rcbo=ds.rcd==='rcbo';b.groups.push({rcd,rcbo,label:rcd?'FI '+(b.groups.filter(g=>g.rcd).length+1):'',In:'40',idn:'30',type:'A',poles:'2',circuits:[]});saveLater('decls',d);render();break}
   case 'gDel':d.boards[+ds.b].groups.splice(+ds.g,1);saveLater('decls',d);render();break;
   case 'gUp':{const gs=d.boards[+ds.b].groups,i=+ds.g;if(i>0){[gs[i-1],gs[i]]=[gs[i],gs[i-1]];saveLater('decls',d);render()}break}
-  case 'cAdd':{const g=d.boards[+ds.b].groups[+ds.g];const p=g.circuits[g.circuits.length-1];g.circuits.push(p?{...p,name:''}:{name:'',dev:'LS',ch:'C',In:'16',poles:'1',idn:'30',cable:'FG17 3G2,5',len:''});saveLater('decls',d);render();break}
+  case 'cAdd':{const g=d.boards[+ds.b].groups[+ds.g];const p=g.circuits[g.circuits.length-1];g.circuits.push(p?{...p,name:''}:g.rcbo?{name:'',dev:'RCBO',ch:'C',In:'16',poles:'2',idn:'30',rtype:'A',cable:'FG17 3G2,5',len:''}:{name:'',dev:'LS',ch:'C',In:'16',poles:'1',idn:'30',rtype:'A',cable:'FG17 3G2,5',len:''});saveLater('decls',d);render();break}
   case 'cDel':d.boards[+ds.b].groups[+ds.g].circuits.splice(+ds.c,1);saveLater('decls',d);render();break;
   case 'cUp':{const cs=d.boards[+ds.b].groups[+ds.g].circuits,i=+ds.c;if(i>0){[cs[i-1],cs[i]]=[cs[i],cs[i-1]];saveLater('decls',d);render()}break}
   case 'svgExport':{const b=d.boards[+ds.b];download(new Blob([svgBoard(b)],{type:'image/svg+xml'}),`Schaltschema_${d.nr.replace('/','-')}_${b.name}.svg`);break}
@@ -420,7 +420,7 @@ document.addEventListener('input',e=>{
 function rerenderKeep(id,pos){render();const el=$('#'+id);if(el){el.focus();if(pos!=null&&el.setSelectionRange)try{el.setSelectionRange(pos,pos)}catch(_){}}}
 
 /* ================= Ansicht: Editor ================= */
-const TABS=[['allg','Allgemein'],['erkl','Erklärung & Pflichtanlagen'],['mat','Materialliste'],['mess','Messprotokoll'],['schema','Schaltschema'],['att','Anhänge'],['prev','Vorschau / Druck']];
+const TABS=[['allg','Allgemein'],['erkl','Erklärung & Pflichtanlagen'],['mat','Materialliste'],['schema','Schaltschema'],['mess','Messprotokoll'],['att','Anhänge'],['prev','Vorschau / Druck']];
 function vEditor(){
   const d=cur();const locked=d.status==='abgeschlossen';
   const c=custById(d.customerId);
@@ -577,7 +577,7 @@ function circuitsFromBoards(d){
   })));
   return rows;
 }
-function devLabel(c){if(c.dev==='Sich')return `Sich. ${c.In} A`;if(c.dev==='TS')return `TS ${c.In} A`;return `${c.dev==='RCBO'?'RCBO ':''}${c.ch||''}${c.In||''}`}
+function devLabel(c){if(c.dev==='Sich')return `Sich. ${c.In} A`;if(c.dev==='TS')return `TS ${c.In} A`;return `${c.dev==='RCBO'?'FI/LS ':''}${c.ch||''}${c.In||''}`}
 function tSchema(d){
   const bi=Math.min(S.schemaBoard,Math.max(0,d.boards.length-1));const b=d.boards[bi];
   return `<div class="card"><div class="row"><h3 style="margin:0">Verteiler</h3>
@@ -589,21 +589,21 @@ function tSchema(d){
    <div class="row" style="margin-top:8px">${chk(`boards.${bi}.spd`,'Überspannungsschutz (SPD)',d)}<div class="spacer"></div>
    <button class="btn sm" data-act="svgExport" data-b="${bi}">SVG exportieren</button><button class="btn sm del" data-act="bDel" data-b="${bi}">Verteiler löschen</button></div>
    ${b.groups.map((g,gi)=>`<div class="grp"><div class="grp-h">
-      <b style="align-self:center;width:auto">${g.rcd?'FI-Gruppe':'Ohne FI (direkt)'}</b>
+      <b style="align-self:center;width:auto">${g.rcd?'FI-Gruppe':g.rcbo?'FI/LS-Kombischalter (RCBO)':'Ohne FI (direkt)'}</b>
       ${g.rcd?`${inp(`boards.${bi}.groups.${gi}.label`,'Bez.',d)}${inp(`boards.${bi}.groups.${gi}.In`,'In (A)',d)}${inp(`boards.${bi}.groups.${gi}.idn`,'IΔn (mA)',d)}
       ${sel(`boards.${bi}.groups.${gi}.type`,'Typ',d,[['AC','AC'],['A','A'],['F','F'],['B','B']])}${sel(`boards.${bi}.groups.${gi}.poles`,'Pole',d,[['2','2P'],['4','4P']])}`:''}
       <div class="spacer"></div>${gi>0?`<button class="btn sm" data-act="gUp" data-b="${bi}" data-g="${gi}">↑</button>`:''}<button class="btn sm del" data-act="gDel" data-b="${bi}" data-g="${gi}">Gruppe löschen</button></div>
-      ${g.circuits.length?`<table class="t"><thead><tr><th>#</th><th>Stromkreis</th><th>Gerät</th><th>Char.</th><th>In (A)</th><th>Pole</th>${g.circuits.some(c=>c.dev==='RCBO')?'<th>IΔn</th>':''}<th>Leitung</th><th>Länge (m)</th><th></th></tr></thead><tbody>
+      ${g.circuits.length?`<table class="t"><thead><tr><th>#</th><th>Stromkreis</th><th>Gerät</th><th>Char.</th><th>In (A)</th><th>Pole</th>${g.circuits.some(c=>c.dev==='RCBO')?'<th>IΔn (mA)</th><th>FI-Typ</th>':''}<th>Leitung</th><th>Länge (m)</th><th></th></tr></thead><tbody>
       ${g.circuits.map((c,ci)=>{const P=`boards.${bi}.groups.${gi}.circuits.${ci}`;return `<tr><td>${ci+1}</td><td>${cell(P+'.name',d,{ph:'z. B. Licht Küche'})}</td>
-        <td>${cell(P+'.dev',d,{options:[['LS','LS-Schalter'],['RCBO','FI/LS (RCBO)'],['Sich','Sicherung'],['TS','Trennschalter']],rr:1})}</td>
+        <td>${cell(P+'.dev',d,{options:[['LS','LS-Schalter'],['RCBO','FI/LS-Kombi (RCBO)'],['Sich','Sicherung'],['TS','Trennschalter']],rr:1})}</td>
         <td>${cell(P+'.ch',d,{options:[['B','B'],['C','C'],['D','D'],['K','K'],['','–']]})}</td><td>${cell(P+'.In',d,{w:50})}</td>
         <td>${cell(P+'.poles',d,{options:[['1','1P'],['2','1P+N'],['3','3P'],['4','3P+N']]})}</td>
-        ${g.circuits.some(x=>x.dev==='RCBO')?`<td>${c.dev==='RCBO'?cell(P+'.idn',d,{w:45}):''}</td>`:''}
+        ${g.circuits.some(x=>x.dev==='RCBO')?`<td>${c.dev==='RCBO'?cell(P+'.idn',d,{w:45}):''}</td><td>${c.dev==='RCBO'?cell(P+'.rtype',d,{options:[['AC','AC'],['A','A'],['F','F'],['B','B']]}):''}</td>`:''}
         <td>${cell(P+'.cable',d,{ph:'FG17 3G2,5'})}</td><td>${cell(P+'.len',d,{w:55})}</td>
         <td style="white-space:nowrap">${ci>0?`<button class="btn sm" data-act="cUp" data-b="${bi}" data-g="${gi}" data-c="${ci}">↑</button>`:''}<button class="btn sm del" data-act="cDel" data-b="${bi}" data-g="${gi}" data-c="${ci}">✕</button></td></tr>`}).join('')}
       </tbody></table>`:''}
       <button class="btn sm" data-act="cAdd" data-b="${bi}" data-g="${gi}" style="margin-top:6px">+ Stromkreis</button></div>`).join('')}
-   <div class="row"><button class="btn sm" data-act="gAdd" data-b="${bi}" data-rcd="1">+ FI-Gruppe</button><button class="btn sm" data-act="gAdd" data-b="${bi}" data-rcd="0">+ Gruppe ohne FI</button></div>`}
+   <div class="row"><button class="btn sm" data-act="gAdd" data-b="${bi}" data-rcd="1">+ FI-Gruppe</button><button class="btn sm" data-act="gAdd" data-b="${bi}" data-rcd="rcbo">+ FI/LS-Kombischalter (RCBO)</button><button class="btn sm" data-act="gAdd" data-b="${bi}" data-rcd="0">+ Gruppe ohne FI</button></div>`}
   </div>
   ${b?`<div class="card"><h3 style="margin-top:0">Vorschau Einlinienschema (schema unifilare)</h3><div class="schema-wrap" id="schemaPreview">${schemaSVGs(d,bi)}</div></div>`:''}`;
 }
@@ -637,7 +637,7 @@ function svgBoard(b){
       if(p.n>1)s+=L(p.xs[0],232,p.xs[p.n-1],232,2.2);ytop=232}
     if(!g.circuits.length){s+=T(p.xs[0],ytop+30,'(leer)',{anchor:'middle',fs:8});return}
     g.circuits.forEach((c,ci)=>{const cx=p.xs[ci];s+=L(cx,ytop,cx,YD)+brk(cx,YD,YD+36,c.dev)+ticks(cx,YD+44,c.poles)+L(cx,YD+36,cx,330)+`<path d="M${cx-4},324 L${cx},332 L${cx+4},324" fill="none" stroke="#000"/>`;
-      if(c.dev==='RCBO')s+=T(cx+4,YD-4,(c.idn||30)+'mA',{fs:7.5})});
+      if(c.dev==='RCBO')s+=T(cx+4,YD-4,(c.idn||30)+'mA '+(c.rtype||''),{fs:7.5})});
   });
   // Tabelle
   const lines=[340,356,372,388,470,506,522];
