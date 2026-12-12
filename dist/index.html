@@ -81,6 +81,9 @@ table.t td input,table.t td select{padding:4px 6px;font-size:13px}
 #modal{position:fixed;inset:0;background:rgba(15,25,40,.45);display:flex;align-items:center;justify-content:center;z-index:50}
 #modal.hidden{display:none}
 #modal .box{background:#fff;border-radius:12px;padding:20px;max-width:92vw;max-height:92vh;overflow:auto;min-width:420px}
+#updBar{position:fixed;top:0;left:215px;right:0;background:#e8f5ec;border-bottom:1px solid #b9e2c8;color:#145f34;padding:9px 20px;display:flex;gap:12px;align-items:center;z-index:40}
+#updBar.hidden{display:none}
+body.upd #main{padding-top:62px}
 #toast{position:fixed;bottom:18px;right:18px;background:#14233a;color:#fff;padding:9px 16px;border-radius:8px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:60}
 #toast.show{opacity:1}
 .preview{background:#8b95a5;padding:20px;border-radius:8px;overflow:auto}
@@ -134,13 +137,14 @@ table.t td input,table.t td select{padding:4px 6px;font-size:13px}
       <button data-nav="company">Firmendaten</button>
       <button data-nav="backup">Datensicherung</button>
     </nav>
-    <div class="foot">Daten werden lokal auf diesem PC gespeichert.<br>Regelmäßig sichern!</div>
+    <div class="foot">Daten werden lokal auf diesem PC gespeichert.<br>Regelmäßig sichern!<br><span id="appVer"></span></div>
   </aside>
   <main id="main"></main>
 </div>
 <div id="print"></div>
 <div id="modal" class="hidden"></div>
 <div id="toast"></div>
+<div id="updBar" class="hidden"></div>
 
 <script>
 'use strict';
@@ -369,6 +373,9 @@ async function act(name,ds,ev,el){
   /* Backup */
   case 'export':exportAll();break;
   case 'closeModal':closeModal();break;
+  case 'updCheck':checkUpdate(true);break;
+  case 'updInstall':installUpdate();break;
+  case 'updLater':$('#updBar').classList.add('hidden');document.body.classList.remove('upd');break;
   }
 }
 
@@ -905,6 +912,8 @@ function vBackup(){
    <button class="btn pri" data-act="export">Sicherung herunterladen</button></div>
   <div class="card"><h3 style="margin-top:0">Sicherung wiederherstellen</h3><p class="res-nok">Achtung: ersetzt alle aktuellen Daten in der App.</p>
    <label class="btn">Sicherungsdatei wählen…<input type="file" id="importFile" accept=".json,application/json" style="display:none"></label></div>
+  <div class="card"><h3 style="margin-top:0">Programm-Updates</h3><p>Installierte Version: <b>${esc(S.version||'– (Browser)')}</b>. Die App prüft beim Start automatisch auf neue Versionen.</p>
+   <button class="btn" data-act="updCheck">Jetzt nach Updates suchen</button></div>
   <div class="card"><h3 style="margin-top:0">Speicher</h3><p id="storeInfo" class="hint">wird ermittelt…</p></div>`;
 }
 document.addEventListener('change',e=>{if(e.target.id==='importFile'&&e.target.files[0])importAll(e.target.files[0])});
@@ -929,6 +938,35 @@ async function importAll(file){
 async function storeInfo(){const el=$('#storeInfo');if(!el)return;if(navigator.storage?.estimate){const e=await navigator.storage.estimate();el.textContent=`Belegt: ${fmtSize(e.usage||0)} von ca. ${fmtSize(e.quota||0)} verfügbar.`}else el.textContent='Keine Angabe verfügbar.'}
 new MutationObserver(()=>{if($('#storeInfo')&&$('#storeInfo').textContent.startsWith('wird'))storeInfo()}).observe(document.getElementById('main'),{childList:true});
 
+/* ================= Auto-Update (Tauri) ================= */
+const TAURI=window.__TAURI__;
+async function checkUpdate(manual){
+  if(!TAURI||!TAURI.updater){if(manual)toast('Updates gibt es nur in der installierten App.');return}
+  try{
+    if(manual)toast('Suche nach Updates…');
+    const u=await TAURI.updater.check();
+    if(!u){if(manual)toast('Du hast die neueste Version.');return}
+    S.update=u;
+    const bar=$('#updBar');
+    bar.innerHTML=`<b>Neue Version ${esc(u.version)} verfügbar</b><span class="hint" style="color:#145f34">(installiert: ${esc(u.currentVersion)})</span><div class="spacer"></div><button class="btn sm pri" data-act="updInstall">Jetzt aktualisieren</button><button class="btn sm" data-act="updLater">Später</button>`;
+    bar.classList.remove('hidden');document.body.classList.add('upd');
+  }catch(e){if(manual)toast('Update-Prüfung fehlgeschlagen: '+(e.message||e))}
+}
+async function installUpdate(){
+  const u=S.update;if(!u)return;
+  await flush();
+  const bar=$('#updBar');let total=0,done=0;
+  bar.innerHTML='<b>Update wird heruntergeladen…</b> <span id="updProg"></span>';
+  try{
+    await u.downloadAndInstall(ev=>{
+      if(ev.event==='Started')total=ev.data.contentLength||0;
+      else if(ev.event==='Progress'){done+=ev.data.chunkLength;const p=$('#updProg');if(p&&total)p.textContent=Math.round(done/total*100)+' %'}
+      else if(ev.event==='Finished'){bar.innerHTML='<b>Update wird installiert – die App startet gleich neu…</b>'}
+    });
+    if(TAURI.process)await TAURI.process.relaunch();
+  }catch(e){bar.innerHTML=`<b>Update fehlgeschlagen:</b> ${esc(e.message||e)}<div class="spacer"></div><button class="btn sm" data-act="updLater">Schließen</button>`}
+}
+
 /* ================= Start ================= */
 async function loadAll(){
   S.company=Object.assign(defaultCompany(),await DB.get('settings','company')||{});
@@ -939,6 +977,8 @@ async function loadAll(){
   try{await DB.open();await loadAll();if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{})}
   catch(e){document.getElementById('main').innerHTML='<div class="card">Fehler beim Öffnen der Datenbank: '+esc(e.message)+'</div>';return}
   render();
+  if(TAURI&&TAURI.app){try{S.version=await TAURI.app.getVersion();$('#appVer').textContent='Version '+S.version}catch(_){}}
+  setTimeout(()=>checkUpdate(false),3000);
 })();
 </script>
 </body>
