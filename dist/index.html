@@ -117,6 +117,7 @@ body.upd #main{padding-top:62px}
 .doc .schema{height:auto}
 .doc .attimg{max-width:100%;max-height:200mm;display:block;margin:6px auto;border:1px solid #ccc}
 
+.numprev{background:#f6f8fb;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:10px 0}
 .doc .titlebox{border:1.5px solid #000;padding:7px 10px;text-align:center;margin:2px 0 4px}
 .doc .titlebox .t1{font-weight:700;font-size:11.5pt;letter-spacing:.2px}
 .doc .titlebox .t2{font-weight:700;font-size:10pt;color:#444;font-style:italic;margin-top:1px}
@@ -270,7 +271,7 @@ const custById=id=>S.customers.find(c=>c.id===id);
 const objById=id=>S.objects.find(o=>o.id===id);
 
 function defaultCompany(){return {id:'company',name:'',owner:'',resp:'',street:'',zip:'',city:'',prov:'BZ',phone:'',email:'',pec:'',vat:'',
-  regImp:true,cciaaCity:'Bozen / Bolzano',cciaaNr:'',albo:false,alboCity:'Bozen / Bolzano',alboNr:'',abil:['a'],resp2:'',resp2Abil:[],sigResp2:'',logo:'',sigOwner:'',sigResp:'',stamp:'',norms:{...NORM_DEF},lang:'both'}}
+  regImp:true,cciaaCity:'Bozen / Bolzano',cciaaNr:'',albo:false,alboCity:'Bozen / Bolzano',alboNr:'',abil:['a'],resp2:'',resp2Abil:[],sigResp2:'',logo:'',sigOwner:'',sigResp:'',stamp:'',norms:{...NORM_DEF},lang:'both',numFmt:'{JJJJ}/{NNN}',numReset:'year',numStart:'',numStartYear:null,numPerGewerk:false}}
 
 function pickResp(gew){const c=S.company;if(c.resp2&&(gew||[]).some(g=>(c.resp2Abil||[]).includes(g)))return c.resp2;return c.resp||''}
 function sigFor(co,name){return name&&co.resp2&&name.trim()===co.resp2.trim()?co.sigResp2:co.sigResp}
@@ -294,11 +295,35 @@ function respPicker(d,f,label,cls){
   return {field:h,hint};
 }
 function respDatalist(){const c=S.company;return `<datalist id="respList">${[c.resp,c.resp2].filter(Boolean).map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`}
-function newDecl(){
+/* ---- Nummernkreis ---- */
+function formatNr(fmt,year,seq,g){
+  return String(fmt||'{JJJJ}/{NNN}').replace(/\{JJJJ\}/g,year).replace(/\{JJ\}/g,String(year).slice(-2))
+    .replace(/\{(N+)\}/g,(m,n)=>String(seq).padStart(n.length,'0')).replace(/\{G\}/g,String(g||'').toUpperCase());
+}
+function nextSeq(year,g,exceptId){
+  const c=S.company,perYear=c.numReset!=='never',perG=!!c.numPerGewerk;
+  const pool=S.decls.filter(d=>d.id!==exceptId&&(!perYear||d.year===year)&&(!perG||(d.numG||d.gewerke[0])===g));
+  let n=1+Math.max(0,...pool.map(d=>d.seq||0));
+  const st=parseInt(c.numStart,10);
+  if(st>0&&(!perYear||c.numStartYear===year))n=Math.max(n,st);
+  return n;
+}
+function assignNr(d){d.year=new Date(d.date||today()).getFullYear()||new Date().getFullYear();d.numG=d.gewerke[0]||'a';d.seq=nextSeq(d.year,d.numG,d.id);d.nr=formatNr(S.company.numFmt,d.year,d.seq,d.numG)}
+function numPreviewHTML(){
+  const c=S.company,y=new Date().getFullYear();
+  const gs=c.numPerGewerk?((c.abil&&c.abil.length)?c.abil:['a']):[(c.abil||['a'])[0]];
+  const rows=gs.map(g=>{const n=nextSeq(y,g);return `<tr>${c.numPerGewerk?`<td>${g}) ${esc(GEW[g].s)}</td>`:''}<td><b>${esc(formatNr(c.numFmt,y,n,g))}</b></td><td class="hint">${esc(formatNr(c.numFmt,y,n+1,g))}</td><td class="hint">${esc(formatNr(c.numFmt,y,n+2,g))}</td></tr>`}).join('');
+  const ny=c.numReset!=='never'?`<div class="hint" style="margin-top:6px">Im neuen Jahr beginnt es mit: <b>${esc(formatNr(c.numFmt,y+1,1,gs[0]))}</b></div>`:'';
+  const warn=!/\{N+\}/.test(c.numFmt||'{NNN}')?'<div class="res-nok" style="margin-top:6px">Achtung: Das Muster enthält keine laufende Nummer ({NNN}) – alle Erklärungen bekämen dieselbe Nummer!</div>':'';
+  const st=c.numReset!=='never'&&c.numStart?`<div class="hint">Startwert ${esc(c.numStart)} gilt für das Jahr ${c.numStartYear||'–'}. ${c.numStartYear!==y?`<button class="btn sm" data-act="numStartSet">für ${y} anwenden</button>`:''}</div>`:'';
+  return `<div class="hint" style="margin-bottom:4px"><b>Vorschau</b> – so werden die nächsten Erklärungen nummeriert:</div>
+   <table class="t" style="width:auto;min-width:380px"><thead><tr>${c.numPerGewerk?'<th>Gewerk</th>':''}<th>nächste</th><th>danach</th><th></th></tr></thead><tbody>${rows}</tbody></table>${ny}${st}${warn}`;
+}
+function newDecl(gIn){
   const y=new Date().getFullYear();
-  const seq=1+Math.max(0,...S.decls.filter(d=>d.year===y).map(d=>d.seq||0));
-  const g=(S.company.abil&&S.company.abil[0])||'a';
-  return {id:uid(),year:y,seq,nr:`${y}/${String(seq).padStart(3,'0')}`,date:today(),status:'entwurf',lang:S.company.lang||'both',
+  const g=gIn||(S.company.abil&&S.company.abil[0])||'a';
+  const seq=nextSeq(y,g);
+  return {id:uid(),year:y,seq,numG:g,nr:formatNr(S.company.numFmt,y,seq,g),date:today(),status:'entwurf',lang:S.company.lang||'both',
     gewerke:[g],customerId:'',objectId:'',desc:'',art:'neu',artOther:'',powerKW:'',gasType:'',usage:'civ',usageOther:'',
     project:{mode:'tecnico',by:''},norms:S.company.norms?.[g]||NORM_DEF[g],
     dk:{proj:true,norm:true,comp:true,check:true},
@@ -336,6 +361,8 @@ function onField(e){
   setPath(o,el.dataset.f,v);
   if(el.dataset.f==='gewerke'&&scEl.dataset.scope==='decl'){const c=S.company,known=['',c.resp,c.resp2];if(known.includes(o.respTech||''))o.respTech=pickResp(o.gewerke);if(known.includes(o.mess.tester||''))o.mess.tester=pickResp(o.gewerke)}
   if(el.dataset.f==='status'&&e.type==='change')onStatusChange(o);
+  if(el.dataset.f==='numStart'&&scEl.dataset.scope==='company')o.numStartYear=new Date().getFullYear();
+  if(scEl.dataset.scope==='company'&&/^num/.test(el.dataset.f)){const np=$('#numPrev');if(np)np.innerHTML=numPreviewHTML()}
   saveLater(store,o);
   if(S.view==='editor'&&S.tab==='schema'){const p=$('#schemaPreview');if(p)p.innerHTML=schemaSVGs(cur())}
   if(e.type==='change'&&el.dataset.rr!==undefined)rerender();
@@ -380,8 +407,8 @@ async function act(name,ds,ev,el){
   case 'newDecl':{const nd=newDecl();S.decls.push(nd);await DB.put('decls',nd);go('editor',{curId:nd.id,tab:'allg'});break}
   case 'open':go('editor',{curId:ds.id,tab:S.curId===ds.id?S.tab:'allg'});break;
   case 'tab':await flush();S.tab=ds.tab;render();break;
-  case 'dup':{await flush();const src=S.decls.find(x=>x.id===ds.id)||d;const nd=JSON.parse(JSON.stringify(src));const base=newDecl();
-    Object.assign(nd,{id:base.id,year:base.year,seq:base.seq,nr:base.nr,date:today(),status:'entwurf',attachments:[],snap:null,created:Date.now()});
+  case 'dup':{await flush();const src=S.decls.find(x=>x.id===ds.id)||d;const nd=JSON.parse(JSON.stringify(src));const base=newDecl(src.gewerke[0]);
+    Object.assign(nd,{id:base.id,year:base.year,seq:base.seq,numG:base.numG,nr:base.nr,date:today(),status:'entwurf',attachments:[],snap:null,created:Date.now()});
     S.decls.push(nd);await DB.put('decls',nd);toast('Kopie '+nd.nr+' erstellt (ohne Anhänge)');go('editor',{curId:nd.id,tab:'allg'});break}
   case 'delDecl':{const x=S.decls.find(q=>q.id===ds.id);if(!x||!confirm(`Erklärung ${x.nr} wirklich löschen?`))return;
     for(const a of x.attachments||[])await DB.del('files',a.id);
@@ -389,6 +416,8 @@ async function act(name,ds,ev,el){
   case 'print':{const x=S.decls.find(q=>q.id===ds.id)||d;await doPrint(x);break}
   case 'unlock':d.status='entwurf';saveLater('decls',d);render();break;
   case 'useSug':setPath(d,ds.f,pickResp(d.gewerke));setPath(d,ds.f+'Other',false);saveLater('decls',d);render();break;
+  case 'renum':{const old=d.nr;assignNr(d);saveLater('decls',d);render();toast(`Nummer ${old} → ${d.nr}`);break}
+  case 'numStartSet':{S.company.numStartYear=new Date().getFullYear();saveLater('settings',S.company);render();break}
   case 'setNorms':{d.norms=[...new Set(d.gewerke)].map(g=>S.company.norms?.[g]||NORM_DEF[g]).join('; ');saveLater('decls',d);render();break}
   case 'autoAlleg':{const h=allegHints(d);for(const k in h)if(h[k])d.alleg[k]=true;saveLater('decls',d);render();toast('Pflichtanlagen angehakt');break}
   case 'quickCust':openQuickCustomer();break;
@@ -517,7 +546,7 @@ function tAllg(d){
   const objs=S.objects.filter(o=>o.customerId===d.customerId);
   const o=objById(d.objectId);
   return `<div class="card"><h3 style="margin-top:0">Grunddaten</h3><div class="grid">
-    ${inp('nr','Erklärungs-Nr.',d)}${inp('date','Datum',d,{type:'date'})}
+    <div class="fld"><span>Erklärungs-Nr.</span><div class="row" style="flex-wrap:nowrap;gap:6px"><input data-f="nr" value="${esc(d.nr)}"><button class="btn sm" data-act="renum" title="Nächste freie Nummer nach dem eingestellten Nummernkreis vergeben">neu vergeben</button></div></div>${inp('date','Datum',d,{type:'date'})}
     ${sel('lang','Sprache des Dokuments',d,[['both','Zweisprachig DE / IT'],['de','Deutsch'],['it','Italiano']])}
   </div>
   <h3>Gewerk(e) nach Art. 1 D.M. 37/08</h3>
@@ -1018,6 +1047,17 @@ function vCompany(){
    ${imgField('logo','Logo (Briefkopf)')}${imgField('stamp','Firmenstempel')}${imgField('sigOwner','Unterschrift Inhaber / Erklärender')}${imgField('sigResp','Unterschrift techn. Verantwortlicher (1)')}</div>
    <p class="hint">Tipp: Unterschrift auf weißem Papier fotografieren/scannen, zuschneiden, als PNG hochladen.</p></div>
   <div class="card"><h3 style="margin-top:0">Vorgaben</h3><div class="grid">${sel('lang','Standard-Sprache neuer Erklärungen',c,[['both','Zweisprachig DE / IT'],['de','Deutsch'],['it','Italiano']])}</div>
+   <h3>Nummernkreis der Erklärungen</h3>
+   <div class="grid">
+    ${inp('numFmt','Muster',c,{ph:'{JJJJ}/{NNN}'})}
+    ${sel('numReset','Zähler',c,[['year','jedes Jahr neu beginnen'],['never','fortlaufend (kein Neustart)']],{rr:1})}
+    ${inp('numStart','Startwert / nächste Nummer mind.',c,{type:'number'})}
+   </div>
+   ${chk('numPerGewerk','eigener Zähler je Gewerk (sinnvoll mit {G} im Muster)',c,{rr:1})}
+   <p class="hint">Platzhalter: <b>{JJJJ}</b> Jahr 2026 · <b>{JJ}</b> Jahr 26 · <b>{NNN}</b> laufende Nummer mit 3 Stellen ({NNNN} = 4 Stellen) · <b>{G}</b> Gewerk-Buchstabe (A = Elektro, D = Sanitär …)<br>
+   Beispiele: <code>{JJJJ}/{NNN}</code> → 2026/001 · <code>DiCo-{JJ}-{NNNN}</code> → DiCo-26-0001 · <code>{G}-{JJJJ}-{NNN}</code> → A-2026-001</p>
+   <div id="numPrev" class="numprev">${numPreviewHTML()}</div>
+   <p class="hint">Bestehende Erklärungen behalten ihre Nummer. Einzelne Nummern lassen sich in der Erklärung ändern oder mit „neu vergeben“ neu ziehen.</p>
    <h3>Standardnormen je Gewerk</h3><div class="grid">${Object.keys(GEW).map(k=>inp('norms.'+k,`${k}) ${GEW[k].s}`,c,{cls:'w2'})).join('')}</div></div>
   </div>`;
 }
