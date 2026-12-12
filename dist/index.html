@@ -114,7 +114,7 @@ body.upd #main{padding-top:62px}
 .doc table.dt th,.doc table.dt td{border:1px solid #777;padding:3px 4px;text-align:left;vertical-align:top}
 .doc table.dt th{background:#eee}
 .doc .kv{display:grid;grid-template-columns:repeat(3,1fr);gap:2px 14px;font-size:8.8pt;margin-bottom:6px}
-.doc .schema{width:100%;height:auto}
+.doc .schema{height:auto}
 .doc .attimg{max-width:100%;max-height:200mm;display:block;margin:6px auto;border:1px solid #ccc}
 #print{display:none}
 @media print{
@@ -232,8 +232,11 @@ const custById=id=>S.customers.find(c=>c.id===id);
 const objById=id=>S.objects.find(o=>o.id===id);
 
 function defaultCompany(){return {id:'company',name:'',owner:'',resp:'',street:'',zip:'',city:'',prov:'BZ',phone:'',email:'',pec:'',vat:'',
-  regImp:true,cciaaCity:'Bozen / Bolzano',cciaaNr:'',albo:false,alboCity:'Bozen / Bolzano',alboNr:'',abil:['a'],logo:'',sigOwner:'',sigResp:'',stamp:'',norms:{...NORM_DEF},lang:'both'}}
+  regImp:true,cciaaCity:'Bozen / Bolzano',cciaaNr:'',albo:false,alboCity:'Bozen / Bolzano',alboNr:'',abil:['a'],resp2:'',resp2Abil:[],sigResp2:'',logo:'',sigOwner:'',sigResp:'',stamp:'',norms:{...NORM_DEF},lang:'both'}}
 
+function pickResp(gew){const c=S.company;if(c.resp2&&(gew||[]).some(g=>(c.resp2Abil||[]).includes(g)))return c.resp2;return c.resp||''}
+function sigFor(co,name){return name&&co.resp2&&name.trim()===co.resp2.trim()?co.sigResp2:co.sigResp}
+function respDatalist(){const c=S.company;return `<datalist id="respList">${[c.resp,c.resp2].filter(Boolean).map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`}
 function newDecl(){
   const y=new Date().getFullYear();
   const seq=1+Math.max(0,...S.decls.filter(d=>d.year===y).map(d=>d.seq||0));
@@ -243,9 +246,9 @@ function newDecl(){
     project:{mode:'tecnico',by:''},norms:S.company.norms?.[g]||NORM_DEF[g],
     dk:{proj:true,norm:true,comp:true,check:true},
     alleg:{progetto:false,relazione:true,schema:false,precedenti:false,certificato:true,nonnorm:false},
-    allegRef:{},optional:'',respTech:S.company.resp||'',notes:'',
+    allegRef:{},optional:'',respTech:pickResp([g]),notes:'',
     materials:[],
-    mess:{date:today(),tester:S.company.resp||'',instrument:'',serial:'',calib:'',
+    mess:{date:today(),tester:pickResp([g]),instrument:'',serial:'',calib:'',
       elec:{on:['a','b'].includes(g),net:'TT',volt:'230/400 V',re:'',idnMain:'30',visual:{},rows:[]},
       press:{on:['c','d','e','g'].includes(g),rows:[],flush:false,remark:''},
       flue:{on:['c','e'].includes(g),gen:'',fuel:'',co:'',co2:'',o2:'',tf:'',ta:'',eta:''}},
@@ -273,6 +276,7 @@ function onField(e){
   }else if(el.type==='radio'){if(!el.checked)return;v=el.value}
   else v=el.value;
   setPath(o,el.dataset.f,v);
+  if(el.dataset.f==='gewerke'&&scEl.dataset.scope==='decl'){const c=S.company,known=['',c.resp,c.resp2];if(known.includes(o.respTech||''))o.respTech=pickResp(o.gewerke);if(known.includes(o.mess.tester||''))o.mess.tester=pickResp(o.gewerke)}
   if(el.dataset.f==='status'&&e.type==='change')onStatusChange(o);
   saveLater(store,o);
   if(S.view==='editor'&&S.tab==='schema'){const p=$('#schemaPreview');if(p)p.innerHTML=schemaSVGs(cur())}
@@ -496,7 +500,8 @@ function allegHintText(d,k){
 function tErkl(d){
   const pm=d.project.mode;
   return `<div class="card"><h3 style="margin-top:0">Erklärung (DICHIARA)</h3>
-  <div class="grid">${inp('respTech','Technischer Verantwortlicher (responsabile tecnico)',d,{cls:'w2'})}</div>
+  <div class="grid">${inp('respTech','Technischer Verantwortlicher (responsabile tecnico)',d,{cls:'w2',list:'respList'})}</div>${respDatalist()}
+  ${S.company.resp2?`<p class="hint">Auswahl: ${esc(S.company.resp)} oder ${esc(S.company.resp2)} – Feld leeren und Pfeil/Doppelklick für Liste. Unterschrift wird passend gedruckt.</p>`:''}
   <h3>Projekt</h3>
   <div class="row" style="gap:18px">
     ${[['tecnico','vom techn. Verantwortlichen (unter Projektpflichtgrenze, Art. 5 c.1)'],['prof','von befähigtem Freiberufler (Art. 5 c.2)'],['none','kein Projekt']].map(([k,t])=>`<label class="chk"><input type="radio" name="pm" data-f="project.mode" value="${k}" data-rr ${pm===k?'checked':''}><span>${t}</span></label>`).join('')}
@@ -550,7 +555,7 @@ function resCell(v){return v==='ok'?'<span class="res-ok">✓ i.O.</span>':v==='
 function tMess(d){
   const m=d.mess,e=m.elec,p=m.press,f=m.flue;const tt=ttCheck(e);
   return `<div class="card"><h3 style="margin-top:0">Prüfung allgemein</h3><div class="grid">
-   ${inp('mess.date','Prüfdatum',d,{type:'date'})}${inp('mess.tester','Prüfer',d)}${inp('mess.instrument','Messgerät (Hersteller/Typ)',d)}${inp('mess.serial','Seriennummer',d)}${inp('mess.calib','Kalibriert am / bis',d)}</div>
+   ${inp('mess.date','Prüfdatum',d,{type:'date'})}${inp('mess.tester','Prüfer',d,{list:'respList'})}${respDatalist()}${inp('mess.instrument','Messgerät (Hersteller/Typ)',d)}${inp('mess.serial','Seriennummer',d)}${inp('mess.calib','Kalibriert am / bis',d)}</div>
    <div class="row" style="margin-top:10px;gap:20px">${chk('mess.elec.on','Elektrische Prüfung (CEI 64-8/6)',d,{rr:1})}${chk('mess.press.on','Druck-/Dichtheitsprüfung',d,{rr:1})}${chk('mess.flue.on','Abgas-/Verbrennungsanalyse',d,{rr:1})}</div></div>
   ${e.on?`<div class="card"><h3 style="margin-top:0">Elektrische Prüfung – Verifiche CEI 64-8/6</h3>
    <div class="grid">${sel('mess.elec.net','Netzsystem',d,[['TT','TT'],['TN-S','TN-S'],['TN-C-S','TN-C-S'],['IT','IT']],{rr:1})}${inp('mess.elec.volt','Nennspannung',d)}
@@ -631,7 +636,7 @@ function svgBoard(b){
     return s};
   const groups=b.groups||[];let x=X0+(b.spd?COLW:0);
   const pos=groups.map(g=>{const n=Math.max(1,g.circuits.length);const p={n,xs:[]};for(let i=0;i<n;i++)p.xs.push(x+COLW*i+COLW/2);x+=n*COLW+(g.rcd?10:0);return p});
-  const W=Math.max(x+20,460),H=560,xi=58;let s='';
+  const W=Math.max(x+20,460),xi=58;let H=560;let s='';
   s+=T(10,18,b.name||'Verteiler',{bold:1,fs:13});
   s+=T(xi,40,b.net||'',{anchor:'middle'})+T(xi,52,b.kw?b.kw+' kW':'',{anchor:'middle',fs:9});
   s+=L(xi,56,xi,62)+`<rect x="${xi-15}" y="62" width="30" height="18" fill="#fff" stroke="#000"/>`+T(xi,75,'kWh',{anchor:'middle',fs:9});
@@ -647,16 +652,21 @@ function svgBoard(b){
     g.circuits.forEach((c,ci)=>{const cx=p.xs[ci];s+=L(cx,ytop,cx,YD)+brk(cx,YD,YD+36,c.dev)+ticks(cx,YD+44,c.poles)+L(cx,YD+36,cx,330)+`<path d="M${cx-4},324 L${cx},332 L${cx+4},324" fill="none" stroke="#000"/>`;
       if(c.dev==='RCBO')s+=T(cx+4,YD-4,(c.idn||30)+'mA '+(c.rtype||''),{fs:7.5})});
   });
-  // Tabelle
-  const lines=[340,356,372,388,470,506,522];
-  const labs=[['Schutz',352],['Pole',368],['Nr.',384],['Bezeichnung',432],['Leitung',492],['Länge',518]];
-  lines.forEach(y=>{s+=L(4,y,W-12,y,.5)});labs.forEach(([t,y])=>{s+=T(8,y,t,{fs:8.5,bold:1})});
+  // Tabelle – Höhe der Bezeichnungszeile passt sich dem längsten Namen an
+  const wrapName=n=>{n=String(n||'').trim();if(n.length<=24)return [n];const w=n.split(/\s+/);let a='';while(w.length&&(a+' '+w[0]).trim().length<=Math.ceil(n.length/2)+3)a=(a+' '+w.shift()).trim();if(!a)a=w.shift();let b=w.join(' ');if(b.length>32)b=b.slice(0,31)+'…';return b?[a,b]:[a]};
+  const allC=groups.flatMap(g=>g.circuits);
+  const maxLen=Math.max(6,...allC.map(c=>Math.max(...wrapName(c.name).map(l=>l.length))));
+  const nameH=Math.round(Math.max(48,maxLen*5.3+16));
+  const yN=388,yL=yN+nameH,yLen=yL+36,yEnd=yLen+16;
+  H=yEnd+10;
+  [340,356,372,yN,yL,yLen,yEnd].forEach(y=>{s+=L(4,y,W-12,y,.5)});
+  [['Schutz',352],['Pole',368],['Nr.',384],['Bezeichnung',yN+nameH/2+4],['Leitung',yL+22],['Länge',yLen+12]].forEach(([t,y])=>{s+=T(8,y,t,{fs:8.5,bold:1})});
   let nr=0;
   groups.forEach((g,gi)=>{const p=pos[gi];g.circuits.forEach((c,ci)=>{const cx=p.xs[ci];nr++;
     s+=T(cx,352,devLabel(c),{anchor:'middle',fs:8.5})+T(cx,368,{1:'1P',2:'1P+N',3:'3P',4:'3P+N'}[c.poles]||'',{anchor:'middle',fs:8})+T(cx,384,String(nr),{anchor:'middle',fs:9,bold:1});
-    const name=(c.name||'').length>22?(c.name||'').slice(0,21)+'…':(c.name||'');
-    s+=T(cx-3,393,name,{fs:9,tr:`rotate(90 ${cx-3} 393)`});
-    s+=T(cx,486,shortCable(c.cable),{anchor:'middle',fs:8})+T(cx,499,c.cable?cableType(c.cable):'',{anchor:'middle',fs:7})+T(cx,518,c.len?c.len+' m':'',{anchor:'middle',fs:8});
+    const ls=wrapName(c.name);const off=ls.length>1?[5,-7]:[-3];
+    ls.forEach((l,i)=>{const x=cx+off[i];s+=T(x,yN+6,l,{fs:9.5,tr:`rotate(90 ${x} ${yN+6})`})});
+    s+=T(cx,yL+16,shortCable(c.cable),{anchor:'middle',fs:8})+T(cx,yL+29,c.cable?cableType(c.cable):'',{anchor:'middle',fs:7})+T(cx,yLen+12,c.len?c.len+' m':'',{anchor:'middle',fs:8});
   })});
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="schema" font-family="Arial,Helvetica,sans-serif"><rect width="${W}" height="${H}" fill="#fff"/>${s}</svg>`;
 }
@@ -791,7 +801,7 @@ async function buildPrint(d){
   p+=`<p><b>${L('Freiwillige Anlagen','Allegati facoltativi')}:</b> ${V(d.optional)}</p>`;
   p+=`<p style="text-align:justify"><b>${L('LEHNT','DECLINA')}</b> ${L('jede Verantwortung für Schäden an Personen oder Sachen ab, die durch Manipulation der Anlage durch Dritte oder durch mangelnde Wartung oder Reparatur entstehen.','ogni responsabilità per sinistri a persone o a cose derivanti da manomissione dell\'impianto da parte di terzi ovvero da carenze di manutenzione o riparazione.')}</p>`;
   p+=`<div class="sig"><div><div style="min-height:40px;display:flex;align-items:flex-end;justify-content:center">${esc(co.city||'')}, ${fmtD(d.date)}</div><div class="box">${L('Datum','Data')}</div></div>
-    <div>${co.sigResp?`<img src="${co.sigResp}">`:'<div style="height:40px"></div>'}<div class="box">${L('Der technische Verantwortliche','Il responsabile tecnico')}<br>${esc(d.respTech)}<br>(${L('Stempel und Unterschrift','timbro e firma')})</div></div>
+    <div>${sigFor(co,d.respTech)?`<img src="${sigFor(co,d.respTech)}">`:'<div style="height:40px"></div>'}<div class="box">${L('Der technische Verantwortliche','Il responsabile tecnico')}<br>${esc(d.respTech)}<br>(${L('Stempel und Unterschrift','timbro e firma')})</div></div>
     <div>${co.stamp?`<img src="${co.stamp}" style="max-height:50px">`:''}${co.sigOwner?`<img src="${co.sigOwner}">`:'<div style="height:40px"></div>'}<div class="box">${L('Der Erklärende','Il dichiarante')}<br>${esc(co.owner)}<br>(${L('Stempel und Unterschrift','timbro e firma')})</div></div></div>`;
   p+=`<div class="warn"><b>${L('HINWEISE FÜR DEN AUFTRAGGEBER: Verantwortung des Auftraggebers oder Eigentümers, Art. 8','AVVERTENZE PER IL COMMITTENTE: responsabilità del committente o del proprietario, art. 8')}</b><br>
     ${LB('Der Auftraggeber ist verpflichtet, die Arbeiten befähigten Unternehmen anzuvertrauen. Der Eigentümer der Anlage trifft die notwendigen Maßnahmen, um die von den geltenden Bestimmungen vorgesehenen Sicherheitsmerkmale zu erhalten, unter Beachtung der Gebrauchs- und Wartungsanleitungen des Installationsunternehmens und der Hersteller der installierten Geräte.','Il committente è tenuto ad affidare i lavori ad imprese abilitate. Il proprietario dell\'impianto adotta le misure necessarie per conservarne le caratteristiche di sicurezza previste dalla normativa vigente in materia, tenendo conto delle istruzioni per l\'uso e la manutenzione predisposte dall\'impresa installatrice dell\'impianto e dai fabbricanti delle apparecchiature installate.')}</div>`;
@@ -831,11 +841,11 @@ async function buildPrint(d){
       <tr><th>${L('Abgastemp.','T fumi')}</th><td>${esc(f.tf)} °C</td><th>${L('Lufttemp.','T aria')}</th><td>${esc(f.ta)} °C</td><th>O₂</th><td>${esc(f.o2)} %</td></tr>
       <tr><th>CO₂</th><td>${esc(f.co2)} %</td><th>CO</th><td>${esc(f.co)} ppm</td><th>η</th><td>${esc(f.eta)} %</td></tr></tbody></table>`;
     }
-    q+=`<div class="sig" style="grid-template-columns:1fr 1fr"><div><div style="height:40px"></div><div class="box">${L('Ort, Datum','Luogo, data')}: ${esc(co.city||'')}, ${fmtD(m.date)}</div></div><div>${co.sigResp?`<img src="${co.sigResp}">`:'<div style="height:40px"></div>'}<div class="box">${L('Prüfer','Il verificatore')}: ${esc(m.tester)}</div></div></div>`;
+    q+=`<div class="sig" style="grid-template-columns:1fr 1fr"><div><div style="height:40px"></div><div class="box">${L('Ort, Datum','Luogo, data')}: ${esc(co.city||'')}, ${fmtD(m.date)}</div></div><div>${sigFor(co,m.tester)?`<img src="${sigFor(co,m.tester)}">`:'<div style="height:40px"></div>'}<div class="box">${L('Prüfer','Il verificatore')}: ${esc(m.tester)}</div></div></div>`;
     pages.push(q);
   }
   /* Schaltschema */
-  d.boards.forEach(b=>pages.push(sub('Schema der ausgeführten Anlage','Schema di impianto realizzato')+svgBoard(b).replace(/width="\d+" height="\d+"/,'')));
+  d.boards.forEach(b=>pages.push(sub('Schema der ausgeführten Anlage','Schema di impianto realizzato')+svgBoard(b).replace(/width="(\d+)" height="\d+"/,(m,w)=>`style="width:${w}px;max-width:100%;height:auto;display:block;margin:0 auto"`)));
   /* Anhänge */
   if(d.attachments.length){
     let q=sub('Verzeichnis der Anhänge','Elenco allegati')+`<table class="dt"><thead><tr><th>#</th><th>${L('Datei','File')}</th><th>${L('Kategorie','Categoria')}</th><th>${L('Notiz','Nota')}</th></tr></thead><tbody>
@@ -887,7 +897,7 @@ function vCompany(){
   const c=S.company;
   return `<h1>Firmendaten</h1><div data-scope="company">
   <div class="card"><h3 style="margin-top:0">Unternehmen</h3><div class="grid">
-   ${inp('name','Firmenname',c,{cls:'w2'})}${inp('owner','Inhaber / gesetzl. Vertreter (Erklärender)',c)}${inp('resp','Technischer Verantwortlicher',c)}
+   ${inp('name','Firmenname',c,{cls:'w2'})}${inp('owner','Inhaber / gesetzl. Vertreter (Erklärender)',c)}${inp('resp','Technischer Verantwortlicher (1)',c)}
    ${inp('street','Straße, Nr.',c,{cls:'w2'})}${inp('zip','PLZ',c)}${inp('city','Ort',c)}${inp('prov','Prov.',c)}
    ${inp('phone','Telefon',c)}${inp('email','E-Mail',c)}${inp('pec','PEC',c)}${inp('vat','MwSt.-Nr. / P.IVA',c)}</div></div>
   <div class="card"><h3 style="margin-top:0">Eintragungen</h3>
@@ -897,8 +907,14 @@ function vCompany(){
    ${c.albo?`<div class="grid">${inp('alboCity','Provinz',c)}${inp('alboNr','Nr.',c)}</div>`:''}
    <h3>Befähigungen nach Art. 1 D.M. 37/08</h3>
    <div class="chips">${Object.entries(GEW).map(([k,g])=>`<label title="${esc(g.de)}"><input type="checkbox" data-f="abil" data-v="${k}" ${(c.abil||[]).includes(k)?'checked':''}> ${k}) ${g.s}</label>`).join('')}</div></div>
+  <div class="card"><h3 style="margin-top:0">Zusätzlicher technischer Verantwortlicher</h3>
+   <p class="hint">Falls im selben Handelskammerauszug ein weiterer technischer Verantwortlicher eingetragen ist (z. B. einer für Elektro, einer für Sanitär/Heizung). Bei neuen Erklärungen wird er automatisch für seine Gewerke eingesetzt.</p>
+   <div class="grid">${inp('resp2','Name 2. techn. Verantwortlicher',c,{cls:'w2'})}</div>
+   <h3>Zuständig für Gewerke</h3>
+   <div class="chips">${Object.entries(GEW).map(([k,g])=>`<label title="${esc(g.de)}"><input type="checkbox" data-f="resp2Abil" data-v="${k}" ${(c.resp2Abil||[]).includes(k)?'checked':''}> ${k}) ${g.s}</label>`).join('')}</div>
+   <div class="grid" style="margin-top:10px">${imgField('sigResp2','Unterschrift 2. techn. Verantwortlicher')}</div></div>
   <div class="card"><h3 style="margin-top:0">Logo, Stempel &amp; Unterschriften</h3><div class="grid" style="grid-template-columns:1fr 1fr">
-   ${imgField('logo','Logo (Briefkopf)')}${imgField('stamp','Firmenstempel')}${imgField('sigOwner','Unterschrift Inhaber / Erklärender')}${imgField('sigResp','Unterschrift techn. Verantwortlicher')}</div>
+   ${imgField('logo','Logo (Briefkopf)')}${imgField('stamp','Firmenstempel')}${imgField('sigOwner','Unterschrift Inhaber / Erklärender')}${imgField('sigResp','Unterschrift techn. Verantwortlicher (1)')}</div>
    <p class="hint">Tipp: Unterschrift auf weißem Papier fotografieren/scannen, zuschneiden, als PNG hochladen.</p></div>
   <div class="card"><h3 style="margin-top:0">Vorgaben</h3><div class="grid">${sel('lang','Standard-Sprache neuer Erklärungen',c,[['both','Zweisprachig DE / IT'],['de','Deutsch'],['it','Italiano']])}</div>
    <h3>Standardnormen je Gewerk</h3><div class="grid">${Object.keys(GEW).map(k=>inp('norms.'+k,`${k}) ${GEW[k].s}`,c,{cls:'w2'})).join('')}</div></div>
