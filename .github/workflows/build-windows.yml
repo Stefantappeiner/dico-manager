@@ -3,7 +3,15 @@ name: Windows-EXE bauen
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'normen.json'
+      - 'README.md'
   workflow_dispatch:
+
+# Builds nacheinander ausführen, damit die neueste Version auch als "latest" markiert ist
+concurrency:
+  group: windows-build
+  cancel-in-progress: false
 
 permissions:
   contents: write
