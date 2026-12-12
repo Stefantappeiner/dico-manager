@@ -92,7 +92,7 @@ body.upd #main{padding-top:62px}
 .preview{background:#8b95a5;padding:20px;border-radius:8px;overflow:auto}
 .preview .page{background:#fff;width:210mm;min-height:297mm;padding:12mm 13mm;margin:0 auto 18px;box-shadow:0 2px 10px rgba(0,0,0,.25)}
 /* ---------- Dokument ---------- */
-.doc{font:9.6pt/1.38 Arial,Helvetica,sans-serif;color:#000}
+.doc{font:9.6pt/1.38 Arial,Helvetica,sans-serif;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .doc .it{color:#3c3c3c;font-style:italic}
 .doc .dh{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:1.5px solid #000;padding-bottom:6px;margin-bottom:10px;gap:12px}
 .doc .dh img{max-height:48px;max-width:190px}
@@ -441,15 +441,15 @@ async function act(name,ds,ev,el){
   case 'prowDel':d.mess.press.rows.splice(+ds.i,1);saveLater('decls',d);render();break;
   /* Schaltschema */
   case 'bAdd':d.boards.push({name:d.boards.length?'Unterverteiler '+d.boards.length:'Hauptverteiler',net:'TT 230 V 1~',kw:'3',feed:'FG16OR16 3G6',main:'Lasttrennschalter 2P 40 A',spd:false,groups:[]});S.schemaBoard=d.boards.length-1;saveLater('decls',d);render();break;
-  case 'bDel':if(!confirm('Verteiler löschen?'))return;d.boards.splice(+ds.b,1);S.schemaBoard=0;saveLater('decls',d);render();break;
+  case 'bDel':if(!confirm('Verteiler löschen?'))return;d.boards.splice(+ds.b,1);cleanFeeds(d);S.schemaBoard=0;saveLater('decls',d);render();break;
   case 'bSel':S.schemaBoard=+ds.b;render();break;
   case 'gAdd':{const b=d.boards[+ds.b];const rcd=ds.rcd==='1',rcbo=ds.rcd==='rcbo';b.groups.push({rcd,rcbo,head:'rcd',ch:'C',label:rcd?'FI '+(b.groups.filter(g=>g.rcd).length+1):'',In:'40',idn:'30',type:'A',poles:'2',circuits:[]});saveLater('decls',d);render();break}
-  case 'gDel':d.boards[+ds.b].groups.splice(+ds.g,1);saveLater('decls',d);render();break;
+  case 'gDel':d.boards[+ds.b].groups.splice(+ds.g,1);cleanFeeds(d);saveLater('decls',d);render();break;
   case 'gUp':{const gs=d.boards[+ds.b].groups,i=+ds.g;if(i>0){[gs[i-1],gs[i]]=[gs[i],gs[i-1]];saveLater('decls',d);render()}break}
-  case 'cAdd':{const g=d.boards[+ds.b].groups[+ds.g];const p=g.circuits[g.circuits.length-1];g.circuits.push(p?{...p,name:''}:g.rcbo?{name:'',dev:'RCBO',ch:'C',In:'16',poles:'2',idn:'30',rtype:'A',cable:'FG17 3G2,5',len:''}:{name:'',dev:'LS',ch:'C',In:'16',poles:'1',idn:'30',rtype:'A',cable:'FG17 3G2,5',len:''});saveLater('decls',d);render();break}
-  case 'cDel':d.boards[+ds.b].groups[+ds.g].circuits.splice(+ds.c,1);saveLater('decls',d);render();break;
+  case 'cAdd':{const g=d.boards[+ds.b].groups[+ds.g];const p=g.circuits[g.circuits.length-1];g.circuits.push(p?{...p,name:'',id:uid()}:g.rcbo?{name:'',dev:'RCBO',ch:'C',In:'16',poles:'2',idn:'30',rtype:'A',cable:'FG17 3G2,5',len:''}:{name:'',dev:'LS',ch:'C',In:'16',poles:'1',idn:'30',rtype:'A',cable:'FG17 3G2,5',len:''});saveLater('decls',d);render();break}
+  case 'cDel':d.boards[+ds.b].groups[+ds.g].circuits.splice(+ds.c,1);cleanFeeds(d);saveLater('decls',d);render();break;
   case 'cUp':{const cs=d.boards[+ds.b].groups[+ds.g].circuits,i=+ds.c;if(i>0){[cs[i-1],cs[i]]=[cs[i],cs[i-1]];saveLater('decls',d);render()}break}
-  case 'svgExport':{const b=d.boards[+ds.b];download(new Blob([svgBoard(b)],{type:'image/svg+xml'}),`Schaltschema_${d.nr.replace('/','-')}_${b.name}.svg`);break}
+  case 'svgExport':{const b=d.boards[+ds.b];download(new Blob([svgBoard(b,d)],{type:'image/svg+xml'}),`Schaltschema_${d.nr.replace('/','-')}_${b.name}.svg`);break}
   /* Anhänge */
   case 'attView':viewAttachment(ds.id);break;
   case 'attDl':{const f=await DB.get('files',ds.id);const a=d.attachments.find(x=>x.id===ds.id);if(f)download(f.blob,a.name);break}
@@ -686,14 +686,45 @@ function circuitsFromBoards(d){
   return rows;
 }
 function devLabel(c){if(c.dev==='Sich')return `Sich. ${c.In} A`;if(c.dev==='TS')return `TS ${c.In} A`;return `${c.dev==='RCBO'?'FI/LS ':''}${c.ch||''}${c.In||''}`}
+/* ---- Verteiler-Hierarchie ---- */
+function ensureIds(d){d.boards.forEach(b=>{b.id=b.id||uid();b.groups.forEach(g=>g.circuits.forEach(c=>{c.id=c.id||uid()}))})}
+function boardCircuits(b){const out=[];let nr=0;b.groups.forEach(g=>g.circuits.forEach(c=>{nr++;out.push({c,g,nr})}));return out}
+function findCircuit(d,cid){for(const b of d.boards)for(const x of boardCircuits(b))if(x.c.id===cid)return {...x,b};return null}
+function feederOf(d,b){return b.feedFrom?findCircuit(d,b.feedFrom):null}
+function childrenOfCircuit(d,cid){return d.boards.filter(x=>x.feedFrom&&x.feedFrom===cid)}
+function descendants(d,b){const out=new Set();const walk=bb=>{boardCircuits(bb).forEach(({c})=>childrenOfCircuit(d,c.id).forEach(ch=>{if(!out.has(ch)){out.add(ch);walk(ch)}}))};walk(b);return out}
+function cleanFeeds(d){const ids=new Set();d.boards.forEach(b=>boardCircuits(b).forEach(({c})=>ids.add(c.id)));d.boards.forEach(b=>{if(b.feedFrom&&!ids.has(b.feedFrom))b.feedFrom=''})}
+function feedOptions(d,b){const bad=descendants(d,b);bad.add(b);const o=[['','Netz / Zähler (eigene Einspeisung)']];
+  d.boards.filter(x=>!bad.has(x)).forEach(x=>boardCircuits(x).forEach(({c,nr})=>o.push([c.id,`${x.name||'Verteiler'} – Abgang ${nr}: ${c.name||'(ohne Name)'} · ${devLabel(c)}`])));return o}
+function svgTree(d){
+  ensureIds(d);const roots=d.boards.filter(b=>!feederOf(d,b));if(!roots.length)return '';
+  const BW=170,BH=46,GX=24,GY=56;let col=0;const pos=new Map();
+  const place=(b,depth)=>{const kids=[];boardCircuits(b).forEach(({c})=>childrenOfCircuit(d,c.id).forEach(k=>kids.push(k)));
+    let x;if(!kids.length){x=col*(BW+GX);col++}else{const xs=kids.map(k=>place(k,depth+1));x=(Math.min(...xs)+Math.max(...xs))/2}
+    pos.set(b,{x,y:depth*(BH+GY)});return x};
+  roots.forEach(r=>place(r,0));
+  const W=Math.max(...[...pos.values()].map(p=>p.x))+BW+20,H=Math.max(...[...pos.values()].map(p=>p.y))+BH+20;
+  let s='';
+  pos.forEach((p,b)=>{const f=feederOf(d,b);if(f){const pp=pos.get(f.b);if(pp){const x1=pp.x+10+BW/2,y1=pp.y+10+BH,x2=p.x+10+BW/2,y2=p.y+10,ym=y1+GY/2-4;
+    s+=`<path d="M${x1},${y1} V${ym} H${x2} V${y2}" fill="none" stroke="#1f5fbf" stroke-width="1.5"/><path d="M${x2-4},${y2-7} L${x2},${y2} L${x2+4},${y2-7}" fill="#1f5fbf"/>`;
+    s+=`<text x="${x2+5}" y="${ym+12}" font-size="8.5" fill="#14406f">Abgang ${f.nr}: ${esc(devLabel(f.c))}${f.c.cable?' · '+esc(shortCable(f.c.cable)):''}</text>`}}});
+  pos.forEach((p,b)=>{const f=feederOf(d,b);s+=`<rect x="${p.x+10}" y="${p.y+10}" width="${BW}" height="${BH}" rx="6" fill="${f?'#fff':'#eef4fd'}" stroke="#1f5fbf" stroke-width="1.3"/>
+    <text x="${p.x+10+BW/2}" y="${p.y+29}" text-anchor="middle" font-size="11" font-weight="bold">${esc(b.name||'Verteiler')}</text>
+    <text x="${p.x+10+BW/2}" y="${p.y+44}" text-anchor="middle" font-size="8.5" fill="#444">${f?esc(b.main||''):esc([b.net,b.kw&&b.kw+' kW'].filter(Boolean).join(' · '))}</text>`});
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="schema" font-family="Arial,Helvetica,sans-serif"><rect width="${W}" height="${H}" fill="#fff"/>${s}</svg>`;
+}
 function tSchema(d){
+  ensureIds(d);
   const bi=Math.min(S.schemaBoard,Math.max(0,d.boards.length-1));const b=d.boards[bi];
   return `<div class="card"><div class="row"><h3 style="margin:0">Verteiler</h3>
     ${d.boards.map((x,i)=>`<button class="btn sm ${i===bi?'pri':''}" data-act="bSel" data-b="${i}">${esc(x.name||'Verteiler')}</button>`).join('')}
     <button class="btn sm" data-act="bAdd">+ Verteiler</button></div>
   ${!b?`<div class="empty">Noch kein Schaltschema. Mit „+ Verteiler“ beginnen – das Einlinienschema wird automatisch gezeichnet.</div>`:`
-   <div class="grid" style="margin-top:12px">${inp(`boards.${bi}.name`,'Bezeichnung',d)}${inp(`boards.${bi}.net`,'Einspeisung / Netz',d,{ph:'TT 230 V 1~'})}${inp(`boards.${bi}.kw`,'Leistung (kW)',d)}
-   ${inp(`boards.${bi}.feed`,'Zuleitung',d,{ph:'FG16OR16 3G6'})}${inp(`boards.${bi}.main`,'Hauptschalter',d)}</div>
+   <div class="grid" style="margin-top:12px">${inp(`boards.${bi}.name`,'Bezeichnung',d)}
+   ${d.boards.length>1?sel(`boards.${bi}.feedFrom`,'Eingespeist von',d,feedOptions(d,b),{rr:1,cls:'w2'}):''}
+   ${b.feedFrom?'':inp(`boards.${bi}.net`,'Einspeisung / Netz',d,{ph:'TT 230 V 1~'})+inp(`boards.${bi}.kw`,'Leistung (kW)',d)}
+   ${inp(`boards.${bi}.feed`,'Zuleitung',d,{ph:'FG16OR16 3G6'})}${inp(`boards.${bi}.main`,b.feedFrom?'Hauptschalter im Unterverteiler':'Hauptschalter',d)}</div>
+   ${(()=>{const f=feederOf(d,b);return f?`<p class="hint ok" style="margin:6px 0 0">↳ wird versorgt von <b>${esc(f.b.name)}</b>, Abgang ${f.nr} (${esc(devLabel(f.c))}${f.c.name?' – '+esc(f.c.name):''}). Die Hauptsicherung dieses Verteilers ist dieser Abgang.</p>`:''})()}
    <div class="row" style="margin-top:8px">${chk(`boards.${bi}.spd`,'Überspannungsschutz (SPD)',d)}<div class="spacer"></div>
    <button class="btn sm" data-act="svgExport" data-b="${bi}">SVG exportieren</button><button class="btn sm del" data-act="bDel" data-b="${bi}">Verteiler löschen</button></div>
    ${b.groups.map((g,gi)=>`<div class="grp"><div class="grp-h">
@@ -702,7 +733,7 @@ function tSchema(d){
       ${sel(`boards.${bi}.groups.${gi}.type`,'Typ',d,[['AC','AC'],['A','A'],['F','F'],['B','B']])}${sel(`boards.${bi}.groups.${gi}.poles`,'Pole',d,[['2','2P'],['4','4P']])}`:''}
       <div class="spacer"></div>${gi>0?`<button class="btn sm" data-act="gUp" data-b="${bi}" data-g="${gi}">↑</button>`:''}<button class="btn sm del" data-act="gDel" data-b="${bi}" data-g="${gi}">Gruppe löschen</button></div>
       ${g.circuits.length?`<table class="t"><thead><tr><th>#</th><th>Stromkreis</th><th>Gerät</th><th>Char.</th><th>In (A)</th><th>Pole</th>${g.circuits.some(c=>c.dev==='RCBO')?'<th>IΔn (mA)</th><th>FI-Typ</th>':''}<th>Leitung</th><th>Länge (m)</th><th></th></tr></thead><tbody>
-      ${g.circuits.map((c,ci)=>{const P=`boards.${bi}.groups.${gi}.circuits.${ci}`;return `<tr><td>${ci+1}</td><td>${cell(P+'.name',d,{ph:'z. B. Licht Küche'})}</td>
+      ${g.circuits.map((c,ci)=>{const P=`boards.${bi}.groups.${gi}.circuits.${ci}`;return `<tr><td>${ci+1}</td><td>${cell(P+'.name',d,{ph:'z. B. Licht Küche'})}${childrenOfCircuit(d,c.id).map(k=>`<div class="hint ok">▶ speist ${esc(k.name)}</div>`).join('')}</td>
         <td>${cell(P+'.dev',d,{options:[['LS','LS-Schalter'],['RCBO','FI/LS-Kombi (RCBO)'],['Sich','Sicherung'],['TS','Trennschalter']],rr:1})}</td>
         <td>${cell(P+'.ch',d,{options:[['B','B'],['C','C'],['D','D'],['K','K'],['','–']]})}</td><td>${cell(P+'.In',d,{w:50})}</td>
         <td>${cell(P+'.poles',d,{options:[['1','1P'],['2','1P+N'],['3','3P'],['4','3P+N']]})}</td>
@@ -713,11 +744,13 @@ function tSchema(d){
       <button class="btn sm" data-act="cAdd" data-b="${bi}" data-g="${gi}" style="margin-top:6px">+ Stromkreis</button></div>`).join('')}
    <div class="row"><button class="btn sm" data-act="gAdd" data-b="${bi}" data-rcd="1">+ FI-Gruppe</button><button class="btn sm" data-act="gAdd" data-b="${bi}" data-rcd="rcbo">+ FI/LS-Kombischalter (RCBO)</button><button class="btn sm" data-act="gAdd" data-b="${bi}" data-rcd="0">+ Gruppe ohne FI</button></div>`}
   </div>
+  ${d.boards.length>1?`<div class="card"><h3 style="margin-top:0">Verteilerstruktur</h3><div class="schema-wrap">${svgTree(d)}</div></div>`:''}
   ${b?`<div class="card"><h3 style="margin-top:0">Vorschau Einlinienschema (schema unifilare)</h3><div class="schema-wrap" id="schemaPreview">${schemaSVGs(d,bi)}</div></div>`:''}`;
 }
-function schemaSVGs(d,bi){if(bi==null)bi=Math.min(S.schemaBoard,d.boards.length-1);const b=d.boards[bi];return b?svgBoard(b):''}
+function schemaSVGs(d,bi){if(bi==null)bi=Math.min(S.schemaBoard,d.boards.length-1);const b=d.boards[bi];return b?svgBoard(b,d):''}
 
-function svgBoard(b){
+function svgBoard(b,d){
+  const feeder=d?feederOf(d,b):null;
   const COLW=64,X0=125,YB=140,YD=262;
   const L=(x1,y1,x2,y2,w=1.2,extra='')=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#000" stroke-width="${w}" ${extra}/>`;
   const T=(x,y,t,o={})=>`<text x="${x}" y="${y}" font-size="${o.fs||10}" ${o.anchor?`text-anchor="${o.anchor}"`:''} ${o.bold?'font-weight="bold"':''} ${o.tr?`transform="${o.tr}"`:''}>${esc(t)}</text>`;
@@ -733,8 +766,10 @@ function svgBoard(b){
   const pos=groups.map(g=>{const n=Math.max(1,g.circuits.length);const p={n,xs:[]};for(let i=0;i<n;i++)p.xs.push(x+COLW*i+COLW/2);x+=n*COLW+(g.rcd?10:0);return p});
   const W=Math.max(x+20,460),xi=58;let H=560;let s='';
   s+=T(10,18,b.name||'Verteiler',{bold:1,fs:13});
-  s+=T(xi,40,b.net||'',{anchor:'middle'})+T(xi,52,b.kw?b.kw+' kW':'',{anchor:'middle',fs:9});
-  s+=L(xi,56,xi,62)+`<rect x="${xi-15}" y="62" width="30" height="18" fill="#fff" stroke="#000"/>`+T(xi,75,'kWh',{anchor:'middle',fs:9});
+  if(feeder){s+=T(xi-50,34,'von / da: '+(feeder.b.name||''),{fs:9,bold:1})+T(xi-50,46,`Abgang ${feeder.nr}: ${devLabel(feeder.c)}`,{fs:8.5})+(feeder.c.name?T(xi-50,57,feeder.c.name,{fs:8}):'');
+    s+=`<path d="M${xi-4},62 L${xi},70 L${xi+4},62" fill="none" stroke="#000"/>`+L(xi,62,xi,80);}
+  else{s+=T(xi,40,b.net||'',{anchor:'middle'})+T(xi,52,b.kw?b.kw+' kW':'',{anchor:'middle',fs:9});
+  s+=L(xi,56,xi,62)+`<rect x="${xi-15}" y="62" width="30" height="18" fill="#fff" stroke="#000"/>`+T(xi,75,'kWh',{anchor:'middle',fs:9});}
   s+=L(xi,80,xi,92)+ (b.feed?T(xi+6,88,b.feed,{fs:8.5}):'');
   s+=brk(xi,92,124,'TS')+ticks(xi,128,2)+T(xi+8,112,b.main||'',{fs:8.5});
   s+=L(xi,124,xi,YB)+L(xi,YB,W-12,YB,3);
@@ -744,13 +779,14 @@ function svgBoard(b){
       s+=T(xc+8,182,g.label||'FI',{fs:8.5,bold:1})+T(xc+8,192,kombi?`FI/LS ${g.ch||'C'}${g.In||''} ${g.poles||2}P`:`${g.In||''} A ${g.poles||2}P`,{fs:8})+T(xc+8,202,`${g.idn||''} mA Typ ${g.type||''}`,{fs:8});
       if(p.n>1)s+=L(p.xs[0],232,p.xs[p.n-1],232,2.2);ytop=232}
     if(!g.circuits.length){s+=T(p.xs[0],ytop+30,'(leer)',{anchor:'middle',fs:8});return}
-    g.circuits.forEach((c,ci)=>{const cx=p.xs[ci];s+=L(cx,ytop,cx,YD)+brk(cx,YD,YD+36,c.dev)+ticks(cx,YD+44,c.poles)+L(cx,YD+36,cx,330)+`<path d="M${cx-4},324 L${cx},332 L${cx+4},324" fill="none" stroke="#000"/>`;
+    g.circuits.forEach((c,ci)=>{const cx=p.xs[ci];s+=L(cx,ytop,cx,YD)+brk(cx,YD,YD+36,c.dev)+ticks(cx,YD+44,c.poles)+L(cx,YD+36,cx,330)+(d&&childrenOfCircuit(d,c.id).length?`<rect x="${cx-14}" y="318" width="28" height="15" fill="#eef4fd" stroke="#1f5fbf"/><text x="${cx}" y="329" text-anchor="middle" font-size="8" font-weight="bold" fill="#14406f">UV</text>`:`<path d="M${cx-4},324 L${cx},332 L${cx+4},324" fill="none" stroke="#000"/>`);
       if(c.dev==='RCBO')s+=T(cx+4,YD-4,(c.idn||30)+'mA '+(c.rtype||''),{fs:7.5})});
   });
   // Tabelle – Höhe der Bezeichnungszeile passt sich dem längsten Namen an
   const wrapName=n=>{n=String(n||'').trim();if(n.length<=24)return [n];const w=n.split(/\s+/);let a='';while(w.length&&(a+' '+w[0]).trim().length<=Math.ceil(n.length/2)+3)a=(a+' '+w.shift()).trim();if(!a)a=w.shift();let b=w.join(' ');if(b.length>32)b=b.slice(0,31)+'…';return b?[a,b]:[a]};
   const allC=groups.flatMap(g=>g.circuits);
-  const maxLen=Math.max(6,...allC.map(c=>Math.max(...wrapName(c.name).map(l=>l.length))));
+  const circLabel=c=>{const kids=d?childrenOfCircuit(d,c.id).filter(k=>!(c.name||'').toLowerCase().includes((k.name||'').toLowerCase())):[];return (c.name||'')+(kids.length?' → '+kids.map(k=>k.name).join(', '):'')};
+  const maxLen=Math.max(6,...allC.map(c=>Math.max(...wrapName(circLabel(c)).map(l=>l.length))));
   const nameH=Math.round(Math.max(48,maxLen*5.3+16));
   const yN=388,yL=yN+nameH,yLen=yL+36,yEnd=yLen+16;
   H=yEnd+10;
@@ -759,7 +795,7 @@ function svgBoard(b){
   let nr=0;
   groups.forEach((g,gi)=>{const p=pos[gi];g.circuits.forEach((c,ci)=>{const cx=p.xs[ci];nr++;
     s+=T(cx,352,devLabel(c),{anchor:'middle',fs:8.5})+T(cx,368,{1:'1P',2:'1P+N',3:'3P',4:'3P+N'}[c.poles]||'',{anchor:'middle',fs:8})+T(cx,384,String(nr),{anchor:'middle',fs:9,bold:1});
-    const ls=wrapName(c.name);const off=ls.length>1?[5,-7]:[-3];
+    const ls=wrapName(circLabel(c));const off=ls.length>1?[5,-7]:[-3];
     ls.forEach((l,i)=>{const x=cx+off[i];s+=T(x,yN+6,l,{fs:9.5,tr:`rotate(90 ${x} ${yN+6})`})});
     s+=T(cx,yL+16,shortCable(c.cable),{anchor:'middle',fs:8})+T(cx,yL+29,c.cable?cableType(c.cable):'',{anchor:'middle',fs:7})+T(cx,yLen+12,c.len?c.len+' m':'',{anchor:'middle',fs:8});
   })});
@@ -983,7 +1019,8 @@ async function buildPrint(d){
     pages.push(q);
   }
   /* Schaltschema */
-  d.boards.forEach(b=>pages.push(sub('Schema der ausgeführten Anlage','Schema di impianto realizzato')+svgBoard(b).replace(/width="(\d+)" height="\d+"/,(m,w)=>`style="width:${w}px;max-width:100%;height:auto;display:block;margin:0 auto"`)));
+  if(d.boards.length>1)pages.push(sub('Verteilerstruktur','Struttura dei quadri')+svgTree(d).replace(/width="(\d+)" height="\d+"/,(m,w)=>`style="width:${w}px;max-width:100%;height:auto;display:block;margin:10px auto"`));
+  d.boards.forEach(b=>pages.push(sub('Schema der ausgeführten Anlage','Schema di impianto realizzato')+svgBoard(b,d).replace(/width="(\d+)" height="\d+"/,(m,w)=>`style="width:${w}px;max-width:100%;height:auto;display:block;margin:0 auto"`)));
   /* Anhänge */
   if(d.attachments.length){
     let q=sub('Verzeichnis der Anhänge','Elenco allegati')+`<table class="dt"><thead><tr><th>#</th><th>${L('Datei','File')}</th><th>${L('Kategorie','Categoria')}</th><th>${L('Notiz','Nota')}</th></tr></thead><tbody>
