@@ -247,7 +247,20 @@ function getPath(o,p){return p.split('.').reduce((a,k)=>a==null?undefined:a[k],o
 function setPath(o,p,v){const ks=p.split('.');let a=o;for(let i=0;i<ks.length-1;i++){if(a[ks[i]]==null)a[ks[i]]=/^\d+$/.test(ks[i+1])?[]:{};a=a[ks[i]]}a[ks[ks.length-1]]=v}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>e.classList.remove('show'),2200)}
 function fileToDataURL(f){return new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(f)})}
-function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+function downloadBrowser(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+/* Speichern: in der Windows-App öffnet sich ein „Speichern unter“-Fenster auf dem Desktop */
+async function download(blob,name){
+  const W=window.__TAURI__;
+  if(!W||!W.dialog||!W.fs||!W.path)return downloadBrowser(blob,name);
+  try{
+    let def=name;try{def=await W.path.join(await W.path.desktopDir(),name)}catch(e){}
+    const ext=(name.match(/\.([A-Za-z0-9]+)$/)||[])[1];
+    const p=await W.dialog.save({defaultPath:def,filters:ext?[{name:ext.toUpperCase()+'-Datei',extensions:[ext]}]:[]});
+    if(!p)return false;
+    await W.fs.writeFile(p,new Uint8Array(await blob.arrayBuffer()));
+    toast('Gespeichert: '+String(p).split(/[\\/]/).pop());return true;
+  }catch(e){toast('Speichern fehlgeschlagen: '+e);return false}
+}
 
 /* ================= Datenbank (IndexedDB) ================= */
 const STORES=['settings','customers','objects','decls','files'];
