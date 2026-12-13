@@ -288,7 +288,7 @@ const custById=id=>S.customers.find(c=>c.id===id);
 const objById=id=>S.objects.find(o=>o.id===id);
 
 function defaultCompany(){return {id:'company',name:'',owner:'',resp:'',street:'',zip:'',city:'',prov:'BZ',phone:'',email:'',pec:'',vat:'',
-  regImp:true,cciaaCity:'Bozen / Bolzano',cciaaNr:'',albo:false,alboCity:'Bozen / Bolzano',alboNr:'',abil:['a'],resp2:'',resp2Abil:[],sigResp2:'',logo:'',sigOwner:'',sigResp:'',stamp:'',norms:{...NORM_DEF},lang:'both',numFmt:'{JJJJ}/{NNN}',numReset:'year',numStart:'',numStartYear:null,numPerGewerk:false}}
+  regImp:true,cciaaCity:'Bozen / Bolzano',cciaaNr:'',albo:false,alboCity:'Bozen / Bolzano',alboNr:'',abil:['a'],resp2:'',resp2Abil:[],sigResp2:'',logo:'',sigOwner:'',sigResp:'',stamp:'',norms:{...NORM_DEF},lang:'both',numFmt:'{JJJJ}/{NNN}',numReset:'year',numStart:'',numStartYear:null,numPerGewerk:false,xchOn:true,xchDir:''}}
 
 function pickResp(gew){const c=S.company;if(c.resp2&&(gew||[]).some(g=>(c.resp2Abil||[]).includes(g)))return c.resp2;return c.resp||''}
 function sigFor(co,name){return name&&co.resp2&&name.trim()===co.resp2.trim()?co.sigResp2:co.sigResp}
@@ -418,6 +418,7 @@ function render(){
 }
 
 async function act(name,ds,ev,el){
+  if(name.startsWith('slp'))return slpAct(name,ds);
   const d=cur();
   switch(name){
   /* Erklärungen */
@@ -551,6 +552,7 @@ function vEditor(){
     <button class="btn" data-act="dup" data-id="${d.id}">Duplizieren</button>
     <button class="btn pri" data-act="print" data-id="${d.id}">PDF / Drucken</button></div>
   ${locked?`<div class="lock">🔒 Diese Erklärung ist abgeschlossen. Kunden- und Firmendaten wurden eingefroren. <button class="btn sm" data-act="unlock">Zur Bearbeitung entsperren</button></div>`:''}
+  ${slpBanner(d)}
   <div class="tabs">${TABS.map(([k,t])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-tab="${k}">${t}${tabBadge(d,k)}</button>`).join('')}</div>
   <div data-scope="decl"><fieldset ${locked&&S.tab!=='prev'?'disabled':''}>${tabFn(d)}</fieldset></div>`;
 }
@@ -732,7 +734,8 @@ function svgTree(d){
 function tSchema(d){
   ensureIds(d);
   const bi=Math.min(S.schemaBoard,Math.max(0,d.boards.length-1));const b=d.boards[bi];
-  return `<div class="card"><div class="row"><h3 style="margin:0">Verteiler</h3>
+  return `<div class="card" style="border-color:#b9d1f0;background:#f6f9fe"><div class="row"><b>⚡ Stromlaufplan-App</b><span class="hint">Schaltschema und Planblätter direkt übernehmen – ohne PDF</span><div class="spacer"></div><button class="btn sm pri" data-act="slpPick">${d.slpRef?'Anderen Stromlaufplan übernehmen':'Stromlaufplan übernehmen'}</button>${d.slpRef?'<button class="btn sm" data-act="slpUpdate">Neu laden</button>':''}</div>${slpInfo(d)}</div>
+  <div class="card"><div class="row"><h3 style="margin:0">Verteiler</h3>
     ${d.boards.map((x,i)=>`<button class="btn sm ${i===bi?'pri':''}" data-act="bSel" data-b="${i}">${esc(x.name||'Verteiler')}</button>`).join('')}
     <button class="btn sm" data-act="bAdd">+ Verteiler</button></div>
   ${!b?`<div class="empty">Noch kein Schaltschema. Mit „+ Verteiler“ beginnen – das Einlinienschema wird automatisch gezeichnet.</div>`:`
@@ -1123,6 +1126,10 @@ function vCompany(){
    <div id="numPrev" class="numprev">${numPreviewHTML()}</div>
    <p class="hint">Bestehende Erklärungen behalten ihre Nummer. Einzelne Nummern lassen sich in der Erklärung ändern oder mit „neu vergeben“ neu ziehen.</p>
    <div class="row" style="align-items:center;margin-top:16px"><h3 style="margin:0">Standardnormen je Gewerk</h3><span class="hint">${c.normsStand?'Stand der Normenliste: '+fmtD(c.normsStand):'noch nicht abgeglichen'}</span><div class="spacer"></div><button class="btn sm" data-act="normCheck">Auf aktuelle Normen prüfen</button></div><div class="grid">${Object.keys(GEW).map(k=>inp('norms.'+k,`${k}) ${GEW[k].s}`,c,{cls:'w2'})).join('')}</div></div>
+  <div class="card"><h3 style="margin-top:0">⚡ Austausch mit der Stromlaufplan-App</h3>
+   <p class="hint">Die Kundenliste wird automatisch für die Stromlaufplan-App bereitgestellt. Dort angelegte Kunden und fertige Stromlaufpläne werden hier übernommen (Erklärung → Schaltschema → „Stromlaufplan übernehmen“).</p>
+   <div class="grid">${chk('xchOn','Austausch aktiv',c,{rr:1})}${inp('xchDir','Austauschordner (leer = Dokumente\\Tappeiner Apps)',c,{cls:'w2',ph:'Dokumente\\Tappeiner Apps'})}</div>
+   <p class="hint">Bei mehreren PCs kann hier ein gemeinsamer Ordner (NAS, Cloud) eingetragen werden – in der Stromlaufplan-App denselben Ordner wählen.</p></div>
   </div>`;
 }
 
@@ -1199,6 +1206,81 @@ function applyNorms(){
   toast(`${take.length} Gewerk(e) aktualisiert`+(n?`, ${n} Entwürfe angepasst`:''));
 }
 
+/* ================= Austausch mit der Stromlaufplan-App =================
+   Gemeinsamer Ordner (Standard: Dokumente\Tappeiner Apps):
+   kunden.json          ← schreibt DiCo (Kunden & Objekte) – liest die Stromlaufplan-App
+   kunden-neu\*.json    ← schreibt die Stromlaufplan-App – DiCo übernimmt und löscht die Datei
+   stromlaufplaene\*.json ← schreibt die Stromlaufplan-App – DiCo übernimmt auf Knopfdruck */
+const XCH={t:null,index:{},list:[],
+  W(){const W=window.__TAURI__;return W&&W.fs&&W.path?W:null},
+  on(){return S.company&&S.company.xchOn!==false},
+  async dir(sub){const W=this.W();let d=(S.company.xchDir||'').trim();if(!d)d=await W.path.join(await W.path.documentDir(),'Tappeiner Apps');if(sub)d=await W.path.join(d,sub);try{await W.fs.mkdir(d,{recursive:true})}catch(e){}return d},
+  later(){clearTimeout(this.t);this.t=setTimeout(()=>this.exportKunden(),800)},
+  async exportKunden(){const W=this.W();if(!W||!this.on())return;
+    try{const j={format:'tappeiner-kunden/1',source:'DiCo Manager',exported:new Date().toISOString(),customers:S.customers,objects:S.objects};
+      await W.fs.writeTextFile(await W.path.join(await this.dir(),'kunden.json'),JSON.stringify(j))}catch(e){console.warn('kunden.json',e)}},
+  async importNew(){const W=this.W();if(!W||!this.on())return 0;let n=0;
+    try{const dir=await this.dir('kunden-neu');const ents=await W.fs.readDir(dir);
+      for(const e of ents){if(!e.name||!/\.json$/i.test(e.name))continue;const p=await W.path.join(dir,e.name);
+        try{const j=JSON.parse(await W.fs.readTextFile(p));const c=j.customer;
+          if(c&&c.id&&c.name){const ex=custById(c.id);const nc=Object.assign(ex||{notes:'',tax:''},c);if(!ex)S.customers.push(nc);await DB.put('customers',nc);
+            for(const o of j.objects||[]){if(!o.id)continue;const eo=objById(o.id);const no=Object.assign(eo||{scala:'',piano:'',interno:'',owner:nc.name,usage:'civ',kataster:''},o,{customerId:nc.id});if(!eo)S.objects.push(no);await DB.put('objects',no)}
+            n++}
+          await W.fs.remove(p)}catch(err){console.warn('kunden-neu',e.name,err)}}
+    }catch(e){console.warn(e)}
+    if(n){toast(n+' Kunde(n) aus der Stromlaufplan-App übernommen');render()}return n},
+  async loadPlans(){const W=this.W();let L=[];
+    if(!W){if(window.DEMO_SLP)L=[window.DEMO_SLP]}
+    else if(this.on()){try{const dir=await this.dir('stromlaufplaene');for(const e of await W.fs.readDir(dir)){if(!e.name||!/\.json$/i.test(e.name))continue;
+      try{const j=JSON.parse(await W.fs.readTextFile(await W.path.join(dir,e.name)));if(j.format==='slp-dico/1'&&j.id){j._file=e.name;L.push(j)}}catch(err){}}}catch(e){}}
+    this.list=L;this.index={};L.forEach(p=>{this.index[p.id]={version:p.version,planNr:p.planNr,datum:p.datum}});return L},
+  async dirName(){if(!this.W())return 'Dokumente\\Tappeiner Apps';try{return await this.dir()}catch(e){return ''}}
+};
+const _dbPut=DB.put.bind(DB),_dbDel=DB.del.bind(DB);
+DB.put=(s,o)=>{const r=_dbPut(s,o);if(s==='customers'||s==='objects')XCH.later();return r};
+DB.del=(s,id)=>{const r=_dbDel(s,id);if(s==='customers'||s==='objects')XCH.later();return r};
+async function xchSync(){await XCH.importNew();await XCH.exportKunden();await XCH.loadPlans();if(S.view==='editor')render()}
+window.addEventListener('focus',()=>{xchSync()});
+
+function svgToPng(svg){return new Promise((res,rej)=>{const img=new Image();const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+  img.onload=()=>{const sc=1.6,w=(img.naturalWidth||1680)*sc,h=(img.naturalHeight||1188)*sc;const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(img,0,0,w,h);URL.revokeObjectURL(url);c.toBlob(b=>b?res(b):rej('PNG konnte nicht erstellt werden'),'image/png')};
+  img.onerror=()=>{URL.revokeObjectURL(url);rej('Blatt konnte nicht gelesen werden')};img.src=url})}
+const fmtTs=t=>t?new Date(t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+function slpBanner(d){const r=d.slpRef;if(!r)return '';const m=XCH.index[r.id];const locked=d.status==='abgeschlossen';
+  if(m&&m.version>r.version&&!locked)return `<div class="lock" style="background:#eaf2fc;border-color:#b9d1f0;color:#173f73">⚡ Der Stromlaufplan <b>${esc(r.planNr)}</b> wurde in der Stromlaufplan-App geändert (${esc(fmtTs(m.version))}). <button class="btn sm pri" data-act="slpUpdate">Aktualisieren</button></div>`;
+  return ''}
+function slpInfo(d){const r=d.slpRef;if(!r)return '';return `<p class="hint ok" style="margin:8px 0 0">⚡ Übernommen aus der Stromlaufplan-App: <b>${esc(r.planNr)}</b>, Stand ${esc(fmtTs(r.version))}. Die Blätter liegen unter „Anhänge“ (Kategorie Schaltschema / Plan) und werden mitgedruckt.</p>`}
+async function slpImport(d,pkg){
+  const bid='slp-'+pkg.id;const nb=(pkg.boards||[]).map((b,i)=>({...b,id:i?bid+'-'+i:bid}));
+  d.boards=d.boards.filter(b=>!String(b.id||'').startsWith(bid));
+  d.boards=d.boards.length?d.boards.concat(nb):nb;
+  for(const a of d.attachments.filter(a=>a.slp===pkg.id))await DB.del('files',a.id);
+  d.attachments=d.attachments.filter(a=>a.slp!==pkg.id);
+  for(let n=0;n<(pkg.sheets||[]).length;n++){const sh=pkg.sheets[n];const blob=await svgToPng(sh.svg);const id=uid();await DB.putRaw('files',{id,blob});
+    d.attachments.push({id,name:`${pkg.planNr} Blatt ${n+1}.png`,type:'image/png',size:blob.size,cat:'schema',note:sh.title||'',print:true,slp:pkg.id})}
+  d.slpRef={id:pkg.id,version:pkg.version,planNr:pkg.planNr,datum:pkg.datum};
+  if(!d.desc&&pkg.beschreibung)d.desc=pkg.beschreibung;
+  if(!d.customerId&&pkg.kunde&&custById(pkg.kunde.id)){d.customerId=pkg.kunde.id;if(pkg.objekt&&objById(pkg.objekt.id))d.objectId=pkg.objekt.id}
+  S.schemaBoard=Math.max(0,d.boards.findIndex(b=>b.id===bid));
+  saveLater('decls',d,10)}
+async function slpAct(name,ds){
+  const d=cur();if(!d)return;
+  if(name==='slpClose'){closeModal();return}
+  if(d.status==='abgeschlossen'){toast('Die Erklärung ist abgeschlossen.');return}
+  if(name==='slpPick'){const L=await XCH.loadPlans();
+    if(!L.length){openModal(`<h2 style="margin-top:0">Stromlaufplan übernehmen</h2><p>Keine Stromlaufpläne gefunden.</p><p class="hint">In der Stromlaufplan-App das Projekt speichern oder „An DiCo Manager senden“ wählen.<br>Austauschordner: ${esc(await XCH.dirName())}</p><div class="row"><div class="spacer"></div><button class="btn" data-act="slpClose">Schließen</button></div>`);return}
+    const own=p=>p.kunde&&p.kunde.id===d.customerId;
+    L.sort((a,b)=>(own(b)-own(a))||(b.version-a.version));
+    openModal(`<h2 style="margin-top:0">Stromlaufplan übernehmen</h2><p class="hint">Verteiler, FI-Gruppen und Stromkreise kommen ins Schaltschema, alle Blätter als Anhang. ${d.boards.length?'Vorhandene Verteiler bleiben erhalten; ein früher übernommener Plan wird ersetzt.':''}</p>
+     <table class="t"><thead><tr><th>Plan</th><th>Kunde / Anlage</th><th>Stand</th><th>Prüfung</th><th></th></tr></thead><tbody>
+     ${L.map(p=>`<tr><td><b>${esc(p.planNr)}</b>${own(p)?' <span class="badge">dieser Kunde</span>':''}</td><td>${esc(p.kundeName||'–')}<br><span class="hint">${esc(p.anlage||'')}</span></td><td>${esc(fmtTs(p.version))}</td><td>${p.pruefung&&p.pruefung.fehler?`<span style="color:#b42318">${p.pruefung.fehler} Fehler</span>`:'✓'}</td><td><button class="btn sm pri" data-act="slpImport" data-id="${esc(p.id)}">Übernehmen</button></td></tr>`).join('')}</tbody></table>
+     <div class="row" style="margin-top:12px"><div class="spacer"></div><button class="btn" data-act="slpClose">Abbrechen</button></div>`);return}
+  if(name==='slpImport'||name==='slpUpdate'){const id=name==='slpUpdate'?d.slpRef.id:ds.id;if(!XCH.list.length)await XCH.loadPlans();const p=XCH.list.find(x=>x.id===id);
+    if(!p){toast('Stromlaufplan nicht mehr im Austauschordner gefunden');return}
+    closeModal();toast('Stromlaufplan wird übernommen…');
+    try{await slpImport(d,p);S.tab='schema';render();toast(`${p.planNr} übernommen: ${p.boards.reduce((s,b)=>s+b.groups.reduce((t,g)=>t+g.circuits.length,0),0)} Stromkreise, ${(p.sheets||[]).length} Blätter`)}catch(e){toast('Übernahme fehlgeschlagen: '+e)}}
+}
+
 /* ================= Auto-Update (Tauri) ================= */
 const TAURI=window.__TAURI__;
 async function checkUpdate(manual){
@@ -1238,6 +1320,7 @@ async function loadAll(){
   try{await DB.open();await loadAll();if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{})}
   catch(e){document.getElementById('main').innerHTML='<div class="card">Fehler beim Öffnen der Datenbank: '+esc(e.message)+'</div>';return}
   render();
+  xchSync();
   if(TAURI&&TAURI.app){try{S.version=await TAURI.app.getVersion();$('#appVer').textContent='Version '+S.version}catch(_){}}
   setTimeout(()=>checkUpdate(false),3000);
   setTimeout(()=>checkNorms(false),5000);

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Standardrechte für das Hauptfenster",
+  "description": "Standardrechte f\u00fcr das Hauptfenster",
   "windows": [
     "main"
   ],
@@ -12,6 +12,8 @@
     "dialog:default",
     "fs:default",
     "fs:allow-write-file",
+    "fs:write-all",
+    "fs:read-all",
     {
       "identifier": "fs:scope",
       "allow": [

@@ -14,6 +14,7 @@ Desktop-App zum Erstellen und Verwalten von **Konformitätserklärungen nach D.M
 - Schaltschema-Editor: Einlinienschema wird automatisch gezeichnet (SVG-Export), Stromkreise
   werden auf Knopfdruck ins Messprotokoll übernommen
 - Anhänge (PDF, Bilder …) – Bilder werden mitgedruckt
+- Austausch mit der Stromlaufplan-App (Ordner „Dokumente\Tappeiner Apps“, änderbar unter Firmendaten): Kundenliste wird bereitgestellt, dort angelegte Kunden werden übernommen; Stromlaufpläne mit Schaltschema und Planblättern per Knopfdruck übernehmen, mit Hinweis bei neuerer Planversion
 - Suche, Filter nach Gewerk/Jahr/Status, Abschließen (friert Daten ein), Duplizieren
 - PDF/Druck über den Windows-Druckdialog („Microsoft Print to PDF“)
 - Datensicherung als eine JSON-Datei (inkl. Anhänge) + Wiederherstellung
