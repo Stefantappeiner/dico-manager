@@ -187,6 +187,7 @@ body.upd #main{padding-top:62px}
       <button data-nav="customers">Kunden &amp; Objekte</button>
       <button data-nav="company">Firmendaten</button>
       <button data-nav="backup">Datensicherung</button>
+      <button data-nav="kern">🔗 Datenkern</button>
     </nav>
     <div class="foot">Daten werden lokal auf diesem PC gespeichert.<br>Regelmäßig sichern!<br><span id="appVer"></span></div>
   </aside>
@@ -384,7 +385,10 @@ function onField(e){
   }else if(el.type==='radio'){if(!el.checked)return;v=el.value}
   else v=el.value;
   if(el.dataset.sel==='resp'){if(e.type!=='change')return;const f=el.dataset.f;if(v==='__other'){setPath(o,f,'');setPath(o,f+'Other',true)}else{setPath(o,f,v);setPath(o,f+'Other',false)}saveLater(store,o);rerender();return}
+  if(el.dataset.f==='customerId'&&String(v).startsWith('k:')){if(e.type!=='change')return;kCustFrom(String(v).slice(2)).then(c=>{if(c){o.customerId=c.id;o.objectId='';saveLater(store,o);rerender();toast('Kunde „'+c.name+'“ aus dem Datenkern übernommen')}});return}
   setPath(o,el.dataset.f,v);
+  if(scEl.dataset.scope.startsWith('c:')&&e.type==='change')kAfterCustEdit(o);
+  if(scEl.dataset.scope==='decl'&&o.projekt&&['status','nr','date','gewerke','respTech'].includes(el.dataset.f))kDicoBald();
   if(el.dataset.f==='gewerke'&&scEl.dataset.scope==='decl'){const c=S.company,known=['',c.resp,c.resp2];if(known.includes(o.respTech||''))o.respTech=pickResp(o.gewerke);if(known.includes(o.mess.tester||''))o.mess.tester=pickResp(o.gewerke)}
   if(el.dataset.f==='status'&&e.type==='change')onStatusChange(o);
   if(el.dataset.f==='numStart'&&scEl.dataset.scope==='company')o.numStartYear=new Date().getFullYear();
@@ -423,6 +427,7 @@ function render(){
   else if(S.view==='customers')m.innerHTML=vCustomers();
   else if(S.view==='company')m.innerHTML=vCompany();
   else if(S.view==='backup')m.innerHTML=vBackup();
+  else if(S.view==='kern')m.innerHTML=vKern();
   else if(S.view==='editor'){if(!cur()){S.view='list';return render()}m.innerHTML=vEditor();if(S.tab==='prev')fillPreview()}
 }
 
@@ -440,11 +445,11 @@ async function act(name,ds,ev,el){
   case 'open':go('editor',{curId:ds.id,tab:S.curId===ds.id?S.tab:'allg'});break;
   case 'tab':await flush();S.tab=ds.tab;render();break;
   case 'dup':{await flush();const src=S.decls.find(x=>x.id===ds.id)||d;const nd=JSON.parse(JSON.stringify(src));const base=newDecl(src.gewerke[0]);
-    Object.assign(nd,{id:base.id,year:base.year,seq:base.seq,numG:base.numG,nr:base.nr,date:today(),status:'entwurf',attachments:[],snap:null,created:Date.now()});
+    Object.assign(nd,{id:base.id,year:base.year,seq:base.seq,numG:base.numG,nr:base.nr,date:today(),status:'entwurf',attachments:[],snap:null,created:Date.now(),projekt:''});
     S.decls.push(nd);await DB.put('decls',nd);toast('Kopie '+nd.nr+' erstellt (ohne Anhänge)');go('editor',{curId:nd.id,tab:'allg'});break}
   case 'delDecl':{const x=S.decls.find(q=>q.id===ds.id);if(!x||!confirm(`Erklärung ${x.nr} wirklich löschen?`))return;
     for(const a of x.attachments||[])await DB.del('files',a.id);
-    S.decls=S.decls.filter(q=>q.id!==x.id);await DB.del('decls',x.id);if(S.curId===x.id)S.curId=null;go('list');break}
+    S.decls=S.decls.filter(q=>q.id!==x.id);await DB.del('decls',x.id);if(S.curId===x.id)S.curId=null;if(x.projekt)kDicoBald();go('list');break}
   case 'print':{const x=S.decls.find(q=>q.id===ds.id)||d;await doPrint(x);break}
   case 'unlock':d.status='entwurf';saveLater('decls',d);render();break;
   case 'useSug':setPath(d,ds.f,pickResp(d.gewerke));setPath(d,ds.f+'Other',false);saveLater('decls',d);render();break;
@@ -504,6 +509,21 @@ async function act(name,ds,ev,el){
   case 'normApply':applyNorms();break;
   case 'normLater':S.company.normsDismissed=S.normsRemote?.stand;saveLater('settings',S.company);$('#normBar').classList.add('hidden');break;
   case 'updInstall':installUpdate();break;
+  /* Datenkern */
+  case 'kPick':kPick();break;
+  case 'kConnect':kConnect();break;
+  case 'kApply':kApply();break;
+  case 'kSync':kernSyncD(true);break;
+  case 'kProt':openModal(`<h2 style="margin-top:0">🔗 Datenkern – Protokoll</h2><div style="max-height:60vh;overflow:auto"><table class="t"><tbody>${(KC().prot||[]).map(p=>`<tr><td class="hint" style="white-space:nowrap">${new Date(p.t).toLocaleString('de-DE')}</td><td>${esc(p.text)}</td></tr>`).join('')||'<tr><td>Noch keine Einträge.</td></tr>'}</tbody></table></div><div class="row" style="margin-top:10px"><div class="spacer"></div><button class="btn" data-act="closeModal">Schließen</button></div>`);break;
+  case 'kOff':if(!confirm('Verbindung zum Datenkern trennen?\nDie Daten bleiben in DiCo und im Ordner erhalten.'))return;KC().an=false;kLog('Verbindung getrennt');saveLater('settings',S.company,10);render();break;
+  case 'kCustPush':case 'kCustKeep':case 'kCustPull':kCustAct(name,ds.id);break;
+  case 'kImport':S.kq='';kImportModal();break;
+  case 'kImp':{const c=await kCustFrom(ds.id);closeModal();if(c){S.custSel=c.id;go('customers');toast('Kunde übernommen')}break}
+  case 'projFrom':projFromModal();break;
+  case 'pfSel':pfSel(ds.id);break;
+  case 'pfBack':projListDraw();break;
+  case 'pfMake':pfMake();break;
+  case 'pdfSave':{const x=S.decls.find(q=>q.id===ds.id)||d;await pdfSave(x);break}
   case 'updLater':$('#updBar').classList.add('hidden');document.body.classList.remove('upd');break;
   }
 }
@@ -522,7 +542,7 @@ function vList(){
   const y=new Date().getFullYear();
   const rows=S.decls.filter(declMatches).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.seq-a.seq);
   const noFirm=!S.company.name;
-  return `<div class="edhead"><h1>Konformitätserklärungen</h1><div class="spacer"></div><button class="btn pri" data-act="newDecl">+ Neue Erklärung</button></div>
+  return `<div class="edhead"><h1>Konformitätserklärungen</h1><div class="spacer"></div>${kernOn()?'<button class="btn" data-act="projFrom">📋 Aus Projekt…</button>':''}<button class="btn pri" data-act="newDecl">+ Neue Erklärung</button></div>
   ${noFirm?`<div class="card" style="border-color:#f0c36d;background:#fffaf0">Bitte zuerst die <a href="#" data-nav="company">Firmendaten</a> ausfüllen (Name, Handelskammer-Nr., Logo, Unterschrift).</div>`:''}
   <div class="stats">
     <div class="stat"><b>${S.decls.length}</b><span>Erklärungen gesamt</span></div>
@@ -561,10 +581,10 @@ function vEditor(){
   const d=cur();const locked=d.status==='abgeschlossen';
   const c=custById(d.customerId);
   const tabFn={allg:tAllg,erkl:tErkl,mat:tMat,mess:tMess,schema:tSchema,att:tAtt,prev:tPrev}[S.tab]||tAllg;
-  return `<div class="edhead"><button class="btn" data-nav="list">← Liste</button><h1>DiCo ${esc(d.nr)}</h1><span class="hint">${esc(c?.name||'')}</span><div class="spacer"></div>
+  return `<div class="edhead"><button class="btn" data-nav="list">← Liste</button><h1>DiCo ${esc(d.nr)}</h1><span class="hint">${esc(c?.name||'')}</span>${d.projekt?`<span class="badge g" title="Projekt aus dem Angebots-Assistenten">📁 ${esc(d.projekt)}</span>`:''}<div class="spacer"></div>
     <div data-scope="decl" style="width:160px">${sel('status','',d,STATUS,{rr:1})}</div>
     <button class="btn" data-act="dup" data-id="${d.id}">Duplizieren</button>
-    <button class="btn pri" data-act="print" data-id="${d.id}">PDF / Drucken</button></div>
+    ${window.__TAURI__&&window.__TAURI__.core?`<button class="btn pri" data-act="pdfSave" data-id="${d.id}">📄 PDF auf Desktop</button><button class="btn" data-act="print" data-id="${d.id}">Drucken</button>`:`<button class="btn pri" data-act="print" data-id="${d.id}">PDF / Drucken</button>`}</div>
   ${locked?`<div class="lock">🔒 Diese Erklärung ist abgeschlossen. Kunden- und Firmendaten wurden eingefroren. <button class="btn sm" data-act="unlock">Zur Bearbeitung entsperren</button></div>`:''}
   <div class="tabs">${TABS.map(([k,t])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-tab="${k}">${t}${tabBadge(d,k)}</button>`).join('')}</div>
   <div data-scope="decl"><fieldset ${locked&&S.tab!=='prev'?'disabled':''}>${tabFn(d)}</fieldset></div>`;
@@ -589,7 +609,7 @@ function tAllg(d){
   <div class="chips">${Object.entries(GEW).map(([k,g])=>`<label title="${esc(g.de)}"><input type="checkbox" data-f="gewerke" data-v="${k}" data-rr ${d.gewerke.includes(k)?'checked':''}> ${k}) ${g.s}</label>`).join('')}</div>
   </div>
   <div class="card"><h3 style="margin-top:0">Auftraggeber &amp; Anlagenstandort</h3><div class="grid">
-    ${sel('customerId','Auftraggeber (Kunde)',d,[['','– bitte wählen –'],...S.customers.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(c=>[c.id,c.name])],{rr:1,cls:'w2'})}
+    ${sel('customerId','Auftraggeber (Kunde)',d,[['','– bitte wählen –'],...S.customers.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(c=>[c.id,c.name]),...(kernOn()?KD.kunden.filter(r=>!S.customers.some(c=>c.kid===r.id)).sort((a,b)=>String(a.name).localeCompare(String(b.name))).map(r=>['k:'+r.id,'🔗 '+r.name+(r.ort?' ('+r.ort+')':'')+' – aus Datenkern']):[])],{rr:1,cls:'w2'})}
     ${sel('objectId','Objekt / Anlagenstandort',d,[['','– bitte wählen –'],...objs.map(o=>[o.id,[o.label,o.street,o.nr,o.comune].filter(Boolean).join(' ')])],{rr:1,cls:'w2'})}
   </div>
   <div class="row" style="margin-top:10px"><button class="btn sm" data-act="quickCust">+ Neuer Kunde mit Objekt</button><button class="btn sm" data-nav="customers">Kunden verwalten</button>
@@ -771,6 +791,10 @@ window.addEventListener('message',e=>{const m=e.data;if(!m||typeof m.type!=='str
 function tSchema(d){
   const locked=d.status==='abgeschlossen';
   if(!d.slp){
+    if(d.boards.length&&d.slpVorschlag)return `<div class="card"><h3 style="margin-top:0">Schaltschema-Vorschlag aus Projekt ${esc(d.slpVorschlag)}</h3>
+      <p>Aus den Elektro-Positionen des Angebots wurde ein Vorschlag erstellt (Verteiler, FI-Gruppen, Stromkreise). Im Stromlaufplan öffnen, prüfen und ergänzen – Leistungen, Verlegeart und Längen bitte kontrollieren.</p>
+      <div class="row"><button class="btn pri" data-act="slpConvert" ${locked?'disabled':''}>Im Stromlaufplan öffnen und prüfen</button></div></div>
+      <div class="card"><h3 style="margin-top:0">Vorschau Vorschlag</h3><div class="schema-wrap">${d.boards.map(b=>svgBoard(b,d)).join('')}</div></div>`;
     if(d.boards.length)return `<div class="card"><h3 style="margin-top:0">Schaltschema (alte Version)</h3>
       <p>Diese Erklärung hat noch ein einfaches Schaltschema. Es lässt sich in einen Stromlaufplan umwandeln – Verteiler, FI-Gruppen, LS und Kabel bleiben erhalten; fehlende Angaben (Leistung, Verlegeart) werden geschätzt und in der Prüfung markiert.</p>
       <div class="row"><button class="btn pri" data-act="slpConvert" ${locked?'disabled':''}>In Stromlaufplan umwandeln und bearbeiten</button></div></div>
@@ -1096,15 +1120,15 @@ function vCustomers(){
   const q=(S.custQ||'').toLowerCase();
   const list=S.customers.filter(c=>!q||[c.name,c.city,c.street].join(' ').toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
   const c=custById(S.custSel);
-  return `<div class="edhead"><h1>Kunden &amp; Objekte</h1><div class="spacer"></div><button class="btn pri" data-act="custNew">+ Neuer Kunde</button></div>
+  return `<div class="edhead"><h1>Kunden &amp; Objekte</h1><div class="spacer"></div>${kernOn()?'<button class="btn" data-act="kImport">🔗 Aus Datenkern übernehmen…</button>':''}<button class="btn pri" data-act="custNew">+ Neuer Kunde</button></div>
   <div class="split"><div class="card" style="padding:0"><div style="padding:10px"><input id="custQ" placeholder="Kunde suchen…" value="${esc(S.custQ||'')}"></div>
-   ${list.map(x=>`<div class="list-item ${x.id===S.custSel?'on':''}" data-act="custSel" data-id="${x.id}"><b>${esc(x.name)}</b><small>${esc([x.city,S.objects.filter(o=>o.customerId===x.id).length+' Objekt(e)',S.decls.filter(d=>d.customerId===x.id).length+' DiCo'].filter(Boolean).join(' · '))}</small></div>`).join('')||'<div class="empty">Keine Kunden</div>'}</div>
+   ${list.map(x=>`<div class="list-item ${x.id===S.custSel?'on':''}" data-act="custSel" data-id="${x.id}"><b>${esc(x.name)}</b>${x.kPend?' <span title="Änderung noch nicht im Datenkern">✏️</span>':x.kid?' <span class="hint" title="mit Datenkern verknüpft">🔗</span>':''}<small>${esc([x.city,S.objects.filter(o=>o.customerId===x.id).length+' Objekt(e)',S.decls.filter(d=>d.customerId===x.id).length+' DiCo'].filter(Boolean).join(' · '))}</small></div>`).join('')||'<div class="empty">Keine Kunden</div>'}</div>
   <div>${c?custDetail(c):'<div class="card empty">Kunden links auswählen oder neu anlegen.</div>'}</div></div>`;
 }
 document.addEventListener('input',e=>{if(e.target.id==='custQ'){S.custQ=e.target.value;rerenderKeep('custQ',e.target.selectionStart)}});
 function custDetail(c){
   const objs=S.objects.filter(o=>o.customerId===c.id);const decls=S.decls.filter(d=>d.customerId===c.id);
-  return `<div class="card" data-scope="c:${c.id}"><div class="row"><h3 style="margin:0">Kundendaten</h3><div class="spacer"></div><button class="btn sm del" data-act="custDel" data-id="${c.id}">Kunde löschen</button></div>
+  return `<div class="card" data-scope="c:${c.id}"><div id="kBan">${kBanner(c)}</div><div class="row"><h3 style="margin:0">Kundendaten</h3><div class="spacer"></div><button class="btn sm del" data-act="custDel" data-id="${c.id}">Kunde löschen</button></div>
    <div class="grid" style="margin-top:10px">${inp('name','Name / Firma',c,{cls:'w2'})}${inp('street','Straße, Nr.',c,{cls:'w2'})}${inp('zip','PLZ',c)}${inp('city','Ort',c)}${inp('prov','Prov.',c)}${inp('tax','Steuer-Nr. / MwSt.-Nr.',c)}${inp('phone','Telefon',c)}${inp('email','E-Mail',c)}${txa('notes','Notizen',c,{rows:2})}</div></div>
   <div class="row"><h2>Objekte / Anlagenstandorte</h2><div class="spacer"></div><button class="btn sm" data-act="objNew" data-id="${c.id}">+ Objekt</button></div>
   ${objs.map(o=>`<div class="card" data-scope="o:${o.id}"><div class="grid">${inp('label','Bezeichnung',o,{cls:'w2',ph:'z. B. Wohnhaus, Top 3'})}${inp('comune','Gemeinde',o)}${inp('prov','Prov.',o)}${inp('street','Straße',o)}${inp('nr','Nr.',o)}${inp('scala','Stiege',o)}${inp('piano','Stock',o)}${inp('interno','Wohnung / Top',o)}
@@ -1259,6 +1283,236 @@ async function installUpdate(){
   }catch(e){bar.innerHTML=`<b>Update fehlgeschlagen:</b> ${esc(e.message||e)}<div class="spacer"></div><button class="btn sm" data-act="updLater">Schließen</button>`}
 }
 
+/* ================= Datenkern „HTT-Daten“ (gemeinsam mit dem Angebots-Assistenten) ================= */
+const KF=()=>window.__TAURI__&&window.__TAURI__.fs;
+const kPj=(...a)=>a.filter(x=>x!=null&&x!=='').map((x,i,arr)=>{x=String(x);if(i)x=x.replace(/^[\\/]+/,'');if(i<arr.length-1)x=x.replace(/[\\/]+$/,'');return x}).join('\\');
+const KC=()=>S.company.kern||(S.company.kern={an:false,pfad:'',hf:'',prot:[],last:'',fehler:''});
+const kernOn=()=>!!(KF()&&KC().an&&KC().pfad);
+const kNowI=()=>new Date().toISOString();
+let KD={kunden:[],projekte:[],firma:null},KBUSY=false,KVOR='';
+async function kEx(p){try{return await KF().exists(p)}catch(e){return false}}
+async function kRd(n,pf){const p=kPj(pf||KC().pfad,n);if(!(await kEx(p)))return null;return JSON.parse(await KF().readTextFile(p))}
+async function kWr(n,o){await KF().writeTextFile(kPj(KC().pfad,n),JSON.stringify(o,null,1))}
+function kLog(t){const k=KC();k.prot=k.prot||[];k.prot.unshift({t:kNowI(),text:t});k.prot=k.prot.slice(0,150)}
+const kNorm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9äöüß]/g,'');
+/* Kunde: Datenkern ↔ DiCo */
+const C_F=['name','street','zip','city','prov','tax','phone','email'];
+const k2c=r=>({name:r.name||'',street:r.strasse||'',zip:r.plz||'',city:r.ort||'',prov:r.prov||'',tax:r.piva||r.cf||'',phone:r.tel||'',email:r.email||''});
+const cH=c=>JSON.stringify(C_F.map(f=>String(c[f]??'').trim()));
+const ksH=c=>c.ks?cH(c.ks):(c.kh||'');
+function c2k(c,r){r.name=c.name||'';r.strasse=c.street||'';r.plz=c.zip||'';r.ort=c.city||'';r.prov=c.prov||'';const t=String(c.tax||'').replace(/\s/g,'');
+ if(!t){r.piva='';r.cf=''}else if(/^\d{11}$/.test(t))r.piva=t;else r.cf=t.toUpperCase();r.tel=c.phone||'';r.email=c.email||'';return r}
+/* Firma: Datenkern ↔ DiCo */
+const F_MAP=[['name','firma'],['street','strasse'],['zip','plz'],['city','ort'],['prov','prov'],['phone','tel'],['email','email'],['pec','pec'],['vat','piva'],['logo','logo']];
+const fFromCo=()=>{const o={};F_MAP.forEach(([a,b])=>o[b]=S.company[a]||'');return o};
+const fH=o=>JSON.stringify(F_MAP.map(([,b])=>String(o[b]??'')));
+function fToCo(o){F_MAP.forEach(([a,b])=>{if(b in o)S.company[a]=o[b]||''})}
+/* Gewerke Angebots-Assistent → D.M. 37/08 */
+const POS_GEW=p=>{const r=p.ref||'';if(/^PE03$/.test(r))return ['b'];if(r==='PH02')return ['c','e'];if(/^(PA|PW|PB)/.test(r)||r==='PI01')return [];
+ return ({elektro:['a'],pv:['a'],industrie:['a'],heizung:['c'],sanitaer:['d']})[p.g]||[]};
+const projGew=P=>[...new Set((P.positionen||[]).flatMap(POS_GEW))].sort();
+
+async function kernSyncD(manuell){
+ if(!kernOn()){if(manuell)toast(KF()?'Datenkern ist nicht verbunden':'Der Datenkern geht nur in der Windows-App');return false}
+ if(KBUSY)return false;KBUSY=true;const k=KC();let upd=0;
+ try{
+  if(!(await kEx(k.pfad)))throw new Error('Ordner nicht erreichbar: '+k.pfad);
+  const kf=(await kRd('kunden.json'))||{app:'htt-daten',v:1,typ:'kunden',eintraege:[]};
+  const pf=(await kRd('projekte.json'))||{app:'htt-daten',v:1,typ:'projekte',eintraege:[]};
+  const ff=await kRd('firma.json');
+  KD={kunden:(kf.eintraege||[]).filter(r=>!r.geloescht),projekte:(pf.eintraege||[]).filter(r=>!r.geloescht),firma:ff&&ff.daten,alle:kf.eintraege||[]};
+  // Firma
+  const fo=fFromCo(),hl=fH(fo);
+  if(!ff||!ff.daten){if(S.company.name){await kWr('firma.json',{app:'htt-daten',v:1,typ:'firma',daten:fo,geaendert:kNowI(),von:'dico-manager'});k.hf=hl}}
+  else{const hc=fH(ff.daten),lok=hl!==k.hf,ker=hc!==k.hf;
+   if(hl===hc)k.hf=hl;
+   else if(ker&&!lok){fToCo(ff.daten);k.hf=fH(fFromCo());upd++;kLog('Firmendaten aus '+(ff.von||'Datenkern')+' übernommen.')}
+   else{if(lok&&ker)kLog('Firmendaten hier und in '+(ff.von||'einer anderen App')+' geändert – Stand aus DiCo übernommen.');ff.daten=Object.assign(ff.daten,fo);ff.geaendert=kNowI();ff.von='dico-manager';await kWr('firma.json',ff);k.hf=hl}}
+  // verknüpfte Kunden
+  for(const c of S.customers){if(!c.kid)continue;const r=KD.alle.find(x=>x.id===c.kid);
+   if(!r||r.geloescht){if(!c.kidGone){c.kidGone=true;kLog(`Kunde „${c.name}“ wurde im Datenkern gelöscht – bleibt in DiCo erhalten.`);await DB.put('customers',c)}continue}
+   if(c.kidGone){c.kidGone=false}
+   const nk=k2c(r),hk=cH(nk),hc=cH(c);
+   if(hc===hk){if(ksH(c)!==hk||c.lh!==hk||c.kPend){c.ks=nk;c.lh=hk;c.kPend=false;c.kBoth=false;await DB.put('customers',c)}}
+   else if(hc===c.lh&&hk!==ksH(c)){const alt=c.ks||{};const gf=C_F.filter(f=>!c.ks||String(nk[f]??'')!==String(alt[f]??''));gf.forEach(f=>c[f]=nk[f]);c.ks=nk;c.lh=cH(c);c.kPend=false;c.kBoth=false;upd++;kLog(`Kunde „${c.name}“ aus ${r.von||'Datenkern'} aktualisiert.`);await DB.put('customers',c)}
+   else if(hc!==c.lh){const both=hk!==ksH(c);if(!c.kPend||c.kBoth!==both){c.kPend=true;c.kBoth=both;await DB.put('customers',c)}}}
+  // Erklärungen → Projekt (Feld „dico“)
+  await kDicoProjekte(pf);
+  k.last=kNowI();k.fehler='';saveLater('settings',S.company,10);
+  if(upd&&!manuell)toast(`🔗 Datenkern: ${upd} Änderung${upd>1?'en':''} übernommen`);
+  if(manuell)toast('🔗 Datenkern abgeglichen'+(upd?` · ${upd} übernommen`:''));
+  if(!$('#modal').classList.contains('hidden'))return true;
+  if(S.view!=='editor')render();return true}
+ catch(e){k.fehler=String(e&&e.message||e);saveLater('settings',S.company,10);if(manuell)alert('Datenkern-Abgleich fehlgeschlagen:\n'+k.fehler);return false}
+ finally{KBUSY=false}}
+function dicoEintrag(d){return{nr:d.nr,datum:d.date,gewerke:d.gewerke.slice(),status:d.status,techniker:d.respTech||''}}
+async function kDicoProjekte(pf){
+ pf=pf||(await kRd('projekte.json'));if(!pf)return;let dirty=false;const by={};
+ S.decls.filter(d=>d.projekt).forEach(d=>(by[d.projekt]=by[d.projekt]||[]).push(dicoEintrag(d)));
+ (pf.eintraege||[]).forEach(r=>{const neu=(by[r.id]||[]).sort((a,b)=>String(a.nr).localeCompare(String(b.nr)));const alt=r.dico||[];
+  if(JSON.stringify(neu)!==JSON.stringify(alt)&&(neu.length||alt.length)){r.dico=neu;r.dicoGeaendert=kNowI();dirty=true}});
+ if(dirty){pf.geaendert=kNowI();await kWr('projekte.json',pf)}
+ KD.projekte=(pf.eintraege||[]).filter(r=>!r.geloescht)}
+let KDT=null;function kDicoBald(){if(!kernOn())return;clearTimeout(KDT);KDT=setTimeout(()=>kDicoProjekte().catch(()=>{}),1500)}
+
+/* ---- Ansicht „Datenkern“ ---- */
+function vKern(){const k=KC(),t=!!KF();
+ const links=S.customers.filter(c=>c.kid).length,pend=S.customers.filter(c=>c.kPend).length;
+ return `<h1>🔗 Gemeinsame Daten (Datenkern „HTT-Daten“)</h1>
+ <div class="card"><div class="row"><h3 style="margin:0">Verbindung</h3><div class="spacer"></div>${k.an?`<span class="badge ${k.fehler?'st-storniert':'st-abgeschlossen'}">${k.fehler?'⚠ nicht erreichbar':'● verbunden'}</span>`:'<span class="badge">nicht verbunden</span>'}</div>
+ <p class="hint">Gleicher Ordner wie im Angebots-Assistenten. Firmendaten (Name, Adresse, MwSt-Nr., Logo) werden abgeglichen; Stempel und Unterschriften bleiben nur in DiCo.
+ Kunden aus dem Datenkern kommen <b>nur dann</b> in DiCo, wenn du sie in einer Erklärung auswählst oder ausdrücklich übernimmst.</p>
+ <div class="row"><input id="kPfad" style="flex:1" value="${esc(k.an?k.pfad:(k.pfad||KVOR))}" ${k.an?'readonly':''} placeholder="z. B. C:\\Users\\…\\Documents\\HTT-Daten">
+ ${k.an?'':`<button class="btn" data-act="kPick">Ordner wählen…</button><button class="btn pri" data-act="kConnect">Vorschau &amp; verbinden</button>`}</div>
+ ${k.an?`<div class="row" style="margin-top:10px"><button class="btn" data-act="kSync">🔄 Jetzt abgleichen</button><button class="btn" data-act="kProt">📋 Protokoll (${(k.prot||[]).length})</button><button class="btn del" data-act="kOff">Trennen</button>
+  <span class="hint">${k.fehler?`<span class="res-nok">${esc(k.fehler)}</span>`:k.last?'Zuletzt abgeglichen: '+new Date(k.last).toLocaleString('de-DE'):''}</span></div>
+  <p class="hint" style="margin-top:10px">${links} Kunde(n) verknüpft${pend?` · <b style="color:var(--warn)">${pend} mit offener Änderung</b> (siehe Kunden)`:''} · ${KD.kunden.length} Kunden und ${KD.projekte.length} Projekte im Datenkern.</p>`:''}
+ ${t?'':'<p class="hint">ℹ️ Der Datenkern funktioniert nur in der installierten Windows-App.</p>'}</div>`}
+async function kPick(){const W=window.__TAURI__;if(!W||!W.dialog){toast('Nur in der Windows-App');return}try{const p=await W.dialog.open({directory:true,multiple:false});if(p)$('#kPfad').value=String(p)}catch(e){alert('Ordnerauswahl nicht möglich: '+e)}}
+let KVW=null;
+async function kConnect(){const pf=($('#kPfad')||{}).value?.trim();if(!KF()){toast('Nur in der Windows-App');return}if(!pf){toast('Bitte Ordner wählen');return}
+ if(!(await kEx(pf))){alert('Ordner nicht gefunden:\n'+pf+'\n\nBitte zuerst im Angebots-Assistenten den Datenkern anlegen oder einen vorhandenen Ordner wählen.');return}
+ let kun=[],fir=null;try{kun=(((await kRd('kunden.json',pf))||{}).eintraege||[]).filter(r=>!r.geloescht);fir=((await kRd('firma.json',pf))||{}).daten||null}catch(e){alert('Dateien nicht lesbar: '+e);return}
+ const used=new Set();
+ const m=S.customers.map(c=>{const t=kNorm(c.tax);let r=t?kun.find(x=>!used.has(x.id)&&(kNorm(x.piva)===t||kNorm(x.cf)===t)):null;let art=r?'gleich':'';
+  if(!r){r=kun.find(x=>!used.has(x.id)&&kNorm(x.name)===kNorm(c.name)&&kNorm(x.ort)===kNorm(c.city));if(r)art='gleich'}
+  if(!r){r=kun.find(x=>!used.has(x.id)&&kNorm(x.name)===kNorm(c.name));if(r)art='verdacht'}
+  if(r)used.add(r.id);return{c,r,art,link:art==='gleich',neu:false}});
+ KVW={pf,m,fir,kun};
+ const gl=m.filter(x=>x.art==='gleich'),ve=m.filter(x=>x.art==='verdacht'),nur=m.filter(x=>!x.r);
+ const fd=fir&&fH(fir)!==fH(fFromCo());
+ openModal(`<h2 style="margin-top:0">🔗 Datenkern verbinden – Vorschau</h2><p>Ordner: <b>${esc(pf)}</b> · ${kun.length} Kunden im Datenkern</p>
+ <p class="hint">Es wird nichts ohne „Verbinden“ geändert. Kunden aus dem Datenkern werden <b>nicht</b> automatisch in DiCo angelegt.</p>
+ ${fd?`<label class="fld full"><span>Firmendaten unterscheiden sich (Datenkern: ${esc(fir.firma||'')}, ${esc(fir.ort||'')})</span><select id="kvF"><option value="kern">Daten aus dem Datenkern übernehmen</option><option value="dico">Daten aus DiCo verwenden</option></select></label>`:''}
+ <h3>Gleiche Kunden (werden verknüpft): ${gl.length}</h3>${gl.length?`<div class="hint">${gl.slice(0,12).map(x=>esc(x.c.name)).join(', ')}${gl.length>12?' …':''}</div>`:''}
+ ${ve.length?`<h3>Gleicher Name, andere Daten – gleiche Person/Firma?</h3><table class="t"><tbody>${ve.map(x=>`<tr><td><b>${esc(x.c.name)}</b><br><span class="hint">DiCo: ${esc([x.c.street,x.c.city,x.c.tax].filter(Boolean).join(', '))}</span><br><span class="hint">Kern: ${esc([x.r.strasse,x.r.ort,x.r.piva||x.r.cf].filter(Boolean).join(', '))}</span></td><td><select data-kv="${m.indexOf(x)}"><option value="0">nein, getrennt</option><option value="1">ja, verknüpfen</option></select></td></tr>`).join('')}</tbody></table>`:''}
+ ${nur.length?`<h3>Nur in DiCo: ${nur.length}</h3><label class="chk"><input type="checkbox" id="kvNeu"> diese Kunden auch in den Datenkern eintragen (erscheinen dann auch im Angebots-Assistenten)</label>`:''}
+ <div class="row" style="margin-top:14px"><div class="spacer"></div><button class="btn" data-act="closeModal">Abbrechen</button><button class="btn pri" data-act="kApply">🔗 Verbinden</button></div>`)}
+async function kApply(){const V=KVW,k=KC();$$('[data-kv]').forEach(s=>{V.m[+s.dataset.kv].link=s.value==='1'});const neu=$('#kvNeu')&&$('#kvNeu').checked;
+ k.pfad=V.pf;k.an=true;k.fehler='';
+ for(const x of V.m){if(x.r&&x.link){x.c.kid=x.r.id;C_F.forEach(f=>{if(!x.c[f])x.c[f]=k2c(x.r)[f]});x.c.lh=cH(x.c);x.c.ks=k2c(x.r);x.c.kPend=x.c.lh!==ksH(x.c);x.c.kBoth=false;await DB.put('customers',x.c)}}
+ if(V.fir){if(($('#kvF')||{}).value==='dico')k.hf='';else{fToCo(V.fir);k.hf=fH(fFromCo())}}
+ if(neu){const kf=(await kRd('kunden.json'))||{app:'htt-daten',v:1,typ:'kunden',eintraege:[]};
+  for(const x of V.m.filter(x=>!x.r||!x.link)){const id=kNextK(kf.eintraege);const r=c2k(x.c,{id});r.land='IT';r.geaendert=kNowI();r.von='dico-manager';kf.eintraege.push(r);x.c.kid=id;x.c.ks=k2c(r);x.c.lh=cH(x.c);await DB.put('customers',x.c)}
+  kf.geaendert=kNowI();await kWr('kunden.json',kf)}
+ kLog('Mit Datenkern verbunden: '+V.pf);saveLater('settings',S.company,10);closeModal();await kernSyncD(true);render()}
+function kNextK(list){let mx=0;list.forEach(r=>{const m=String(r.id||'').match(/^K-(\d+)$/);if(m)mx=Math.max(mx,+m[1])});return 'K-'+String(mx+1).padStart(4,'0')}
+/* Kunde aus dem Datenkern in DiCo anlegen (nur auf ausdrücklichen Wunsch) */
+async function kCustFrom(kid){const r=KD.kunden.find(x=>x.id===kid);if(!r)return null;let c=S.customers.find(x=>x.kid===kid);if(c)return c;
+ c={id:uid(),...k2c(r),notes:'',kid};c.ks=k2c(r);c.lh=cH(c);S.customers.push(c);await DB.put('customers',c);kLog(`Kunde „${c.name}“ aus dem Datenkern übernommen.`);return c}
+async function kPush(c){const kf=(await kRd('kunden.json'))||{app:'htt-daten',v:1,typ:'kunden',eintraege:[]};let r=c.kid&&kf.eintraege.find(x=>x.id===c.kid);
+ if(!r){r={id:kNextK(kf.eintraege),land:'IT'};kf.eintraege.push(r);c.kid=r.id}
+ c2k(c,r);r.geloescht=false;r.geaendert=kNowI();r.von='dico-manager';kf.geaendert=kNowI();await kWr('kunden.json',kf);
+ c.ks=k2c(r);c.lh=cH(c);c.kPend=false;c.kBoth=false;c.kidGone=false;await DB.put('customers',c);kLog(`Kunde „${c.name}“ in den Datenkern geschrieben.`)}
+function kBanner(c){if(!kernOn())return '';
+ if(!c.kid)return `<div class="row hint" style="margin:-4px 0 8px">Nicht mit dem Datenkern verknüpft. <button class="btn sm" data-act="kCustPush" data-id="${c.id}">🔗 In Datenkern eintragen</button></div>`;
+ if(c.kidGone)return `<div class="lock">🔗 ${esc(c.kid)} wurde im Datenkern gelöscht – der Kunde bleibt in DiCo. <button class="btn sm" data-act="kCustPush" data-id="${c.id}">wieder eintragen</button></div>`;
+ if(c.kPend)return `<div class="lock" style="background:var(--warnb);border-color:#f0c36d">✏️ Kundendaten geändert – auch im Datenkern ändern?${c.kBoth?' <b>Achtung:</b> auch im Datenkern wurde inzwischen etwas geändert.':''}
+  <div class="row" style="margin-top:6px"><button class="btn sm pri" data-act="kCustPush" data-id="${c.id}">Ja, im Datenkern ändern</button><button class="btn sm" data-act="kCustKeep" data-id="${c.id}">Nein, nur in DiCo</button>${c.kBoth?`<button class="btn sm" data-act="kCustPull" data-id="${c.id}">Stand aus Datenkern übernehmen</button>`:''}</div></div>`;
+ return `<div class="hint" style="margin:-4px 0 8px">🔗 verknüpft mit Datenkern (${esc(c.kid)})</div>`}
+async function kCustAct(name,id){const c=custById(id);if(!c)return;
+ if(name==='kCustPush'){try{await kPush(c);toast('Im Datenkern gespeichert')}catch(e){alert('Speichern im Datenkern fehlgeschlagen: '+e)}}
+ if(name==='kCustKeep'){const r=KD.alle&&KD.alle.find(x=>x.id===c.kid);c.lh=cH(c);if(r)c.ks=k2c(r);c.kPend=false;c.kBoth=false;await DB.put('customers',c);kLog(`Kunde „${c.name}“: Änderung nur in DiCo behalten.`)}
+ if(name==='kCustPull'){const r=KD.alle&&KD.alle.find(x=>x.id===c.kid);if(r){Object.assign(c,k2c(r));c.ks=k2c(r);c.lh=cH(c);c.kPend=false;c.kBoth=false;await DB.put('customers',c)}}
+ render()}
+function kAfterCustEdit(c){if(!c||!c.kid||!kernOn())return;const p=cH(c)!==c.lh;if(p!==!!c.kPend){c.kPend=p;if(!p)c.kBoth=false;saveLater('customers',c);const b=$('#kBan');if(b)b.innerHTML=kBanner(c)}}
+function kImportModal(){if(!kernOn()){toast('Datenkern ist nicht verbunden');return}const q=kNorm(S.kq||'');
+ const list=KD.kunden.filter(r=>!S.customers.some(c=>c.kid===r.id)).filter(r=>!q||kNorm([r.name,r.ort].join(' ')).includes(q)).sort((a,b)=>String(a.name).localeCompare(String(b.name))).slice(0,60);
+ openModal(`<h2 style="margin-top:0">🔗 Kunde aus dem Datenkern übernehmen</h2><input id="kq" placeholder="suchen…" value="${esc(S.kq||'')}" style="width:100%">
+ <div style="max-height:50vh;overflow:auto;margin-top:8px">${list.map(r=>`<div class="list-item" data-act="kImp" data-id="${esc(r.id)}"><b>${esc(r.name)}</b><small>${esc([r.strasse,r.ort,r.piva||r.cf,r.von].filter(Boolean).join(' · '))}</small></div>`).join('')||'<div class="empty">Keine weiteren Kunden im Datenkern.</div>'}</div>
+ <div class="row" style="margin-top:10px"><div class="spacer"></div><button class="btn" data-act="closeModal">Schließen</button></div>`)}
+document.addEventListener('input',e=>{if(e.target.id==='kq'){S.kq=e.target.value;const p=e.target.selectionStart;kImportModal();const el=$('#kq');if(el){el.focus();el.setSelectionRange(p,p)}}});
+
+/* ---- Neue Erklärung aus Projekt ---- */
+function parseBaust(s){s=String(s||'').trim();const m=s.match(/^(.*?)\s+(\d+[a-zA-Z]?(?:\/\d+)?)\s*,?\s*(?:(\d{5})\s+)?(.*)$/);
+ if(m)return{street:m[1].replace(/,$/,''),nr:m[2],zip:m[3]||'',comune:m[4].replace(/^,\s*/,'')};const p=s.split(',');return{street:(p[0]||'').trim(),nr:'',zip:'',comune:(p[1]||'').replace(/\d{5}/,'').trim()}}
+function projFromModal(){if(!kernOn()){toast('Zuerst den Datenkern verbinden (Menü „Datenkern“)');go('kern');return}
+ kernSyncD(false).then(()=>{S.pq=S.pq||'';projListDraw()})}
+function projListDraw(){const q=kNorm(S.pq);const L=KD.projekte.filter(P=>P.status!=='abgelehnt').filter(P=>!q||kNorm([P.id,P.titel,P.kundeName,P.baustelle].join(' ')).includes(q)).sort((a,b)=>String(b.id).localeCompare(String(a.id)));
+ openModal(`<h2 style="margin-top:0">📋 Neue Erklärung aus Projekt</h2><input id="pq" placeholder="Projekt, Kunde, Baustelle suchen…" value="${esc(S.pq)}" style="width:100%">
+ <div style="max-height:55vh;overflow:auto;margin-top:8px">${L.map(P=>{const g=projGew(P);return `<div class="list-item" data-act="pfSel" data-id="${esc(P.id)}"><b>${esc(P.id)} · ${esc(P.titel||'(ohne Titel)')}</b>
+  <small>${esc([P.kundeName,P.baustelle,P.status].filter(Boolean).join(' · '))} ${g.map(x=>`<span class="badge g">${x}) ${GEW[x].s}</span>`).join('')}${(P.dico||[]).map(x=>`<span class="badge st-${x.status}">DiCo ${esc(x.nr)}</span>`).join('')}</small></div>`}).join('')||'<div class="empty">Keine Projekte im Datenkern.</div>'}</div>
+ <div class="row" style="margin-top:10px"><div class="spacer"></div><button class="btn" data-act="closeModal">Abbrechen</button></div>`)}
+document.addEventListener('input',e=>{if(e.target.id==='pq'){S.pq=e.target.value;const p=e.target.selectionStart;projListDraw();const el=$('#pq');if(el){el.focus();el.setSelectionRange(p,p)}}});
+function cntRef(P,refs){return (P.positionen||[]).filter(p=>refs.includes(p.ref)).reduce((s,p)=>s+(+p.menge||0),0)}
+function schemaVorschlag(P){const st=cntRef(P,['PE01']),li=cntRef(P,['PE02']),zu=cntRef(P,['PE05']),cee=cntRef(P,['PE08']),hal=cntRef(P,['PE07']),wb=cntRef(P,['PP04']),wr=cntRef(P,['PP02']);
+ const C=[],ci=(name,o)=>C.push(Object.assign({id:uid(),name,dev:'LS',ch:'C',In:'16',poles:'1',idn:'30',rtype:'A',cable:'FG17 3G2,5',len:''},o));
+ for(let i=1;i<=Math.ceil(st/8);i++)ci('Steckdosen '+i,{});
+ for(let i=1;i<=Math.ceil(li/10);i++)ci('Licht '+i,{In:'10',cable:'FG17 3G1,5'});
+ for(let i=1;i<=Math.ceil(hal/10);i++)ci('Hallenbeleuchtung '+i,{In:'10',cable:'FG16OR16 3G1,5'});
+ for(let i=1;i<=zu;i++)ci('Stromkreis '+i,{});
+ for(let i=1;i<=cee;i++)ci('Maschine CEE '+i,{poles:'4',cable:'FG16OR16 5G2,5'});
+ const groups=[];for(let i=0;i<C.length;i+=6)groups.push({rcd:true,rcbo:false,head:'rcd',ch:'C',label:'FI '+(groups.length+1),In:'40',idn:'30',type:'A',poles:cee?'4':'2',circuits:C.slice(i,i+6)});
+ const extra=[];for(let i=1;i<=wb;i++)extra.push({id:uid(),name:'Wallbox '+i,dev:'RCBO',ch:'C',In:'32',poles:'2',idn:'30',rtype:'B',cable:'FG16OR16 3G6',len:''});
+ if(extra.length)groups.push({rcd:false,rcbo:true,head:'rcd',ch:'C',label:'',In:'40',idn:'30',type:'A',poles:'2',circuits:extra});
+ if(wr)groups.push({rcd:false,rcbo:false,head:'rcd',ch:'C',label:'',In:'40',idn:'30',type:'A',poles:'2',circuits:[{id:uid(),name:'PV-Wechselrichter',dev:'LS',ch:'C',In:'25',poles:'2',idn:'30',rtype:'A',cable:'FG16OR16 3G4',len:''}]});
+ if(!groups.length)return null;const n=groups.reduce((s,g)=>s+g.circuits.length,0);
+ return{board:{id:uid(),name:cntRef(P,['PE04'])?'Unterverteiler':'Hauptverteiler',net:cee?'TT 400 V 3~':'TT 230 V 1~',kw:cee?'10':'3',feed:cee?'FG16OR16 5G10':'FG16OR16 3G6',main:cee?'Lasttrennschalter 4P 63 A':'Lasttrennschalter 2P 40 A',spd:false,groups},
+  text:`1 Verteiler, ${groups.length} Gruppe(n), ${n} Stromkreise: `+groups.flatMap(g=>g.circuits.map(c=>c.name)).join(', ')}}
+let PF=null;
+function pfSel(id){const P=KD.projekte.find(x=>x.id===id);if(!P)return;const gw=projGew(P);
+ let c=S.customers.find(x=>x.kid&&x.kid===P.kunde),kr=KD.kunden.find(x=>x.id===P.kunde);
+ const kand=!c&&kr?S.customers.filter(x=>!x.kid&&((kNorm(x.tax)&&(kNorm(x.tax)===kNorm(kr.piva)||kNorm(x.tax)===kNorm(kr.cf)))||kNorm(x.name)===kNorm(kr.name))):[];
+ const b=parseBaust(P.baustelle);const sv=schemaVorschlag(P);
+ PF={P,gw,c,kr,kand,b,sv};
+ const objs=c?S.objects.filter(o=>o.customerId===c.id):[];const om=objs.find(o=>kNorm(o.street)===kNorm(b.street)&&(!b.nr||kNorm(o.nr)===kNorm(b.nr)));
+ const nH=(P.positionen||[]).filter(p=>p.ref==='PH04').reduce((s,p)=>s+(+p.menge||0),0);
+ openModal(`<h2 style="margin-top:0">📋 ${esc(P.id)} · ${esc(P.titel||'')}</h2>
+ <div class="grid">
+  <label class="fld w2"><span>Auftraggeber</span>${c?`<div>✓ <b>${esc(c.name)}</b> (in DiCo vorhanden)</div>`:kr?`<select id="pfK"><option value="neu">aus dem Datenkern übernehmen: ${esc(kr.name)}</option>${kand.map(x=>`<option value="${x.id}">mit vorhandenem DiCo-Kunden verknüpfen: ${esc(x.name)}${x.city?' ('+esc(x.city)+')':''}</option>`).join('')}</select>`:`<div class="res-nok">Kunde ${esc(P.kundeName||'')} nicht im Datenkern – bitte nachher wählen</div>`}</label>
+  <label class="fld w2"><span>Anlagenstandort</span><select id="pfO">${objs.map(o=>`<option value="${o.id}" ${o===om?'selected':''}>${esc([o.label,o.street,o.nr,o.comune].filter(Boolean).join(' '))}</option>`).join('')}<option value="neu" ${om?'':'selected'}>neu aus Baustelle: ${esc(P.baustelle||'–')}</option></select></label>
+  <label class="fld"><span>Art der Arbeiten</span><select id="pfA">${ART.map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</select></label>
+ </div>
+ <h3>Gewerke</h3><div class="chips">${Object.keys(GEW).map(g=>`<label><input type="checkbox" class="pfG" value="${g}" ${gw.includes(g)?'checked':''}> ${g}) ${GEW[g].s}</label>`).join('')}</div>
+ <div id="pfGr" class="hint" style="margin-top:6px"></div>
+ <h3>Übernehmen</h3>
+ <label class="chk"><input type="checkbox" id="pfMat" checked> Materialliste aus den Angebotspositionen (Bezeichnung, Menge – Hersteller/Typ ergänzt du)</label><br>
+ ${sv?`<label class="chk"><input type="checkbox" id="pfSch"> Schaltschema-Vorschlag übernehmen</label><div class="hint" style="margin:2px 0 6px 24px">${esc(sv.text)}</div>`:''}
+ <div class="hint" style="margin-top:6px">Messprotokoll-Vorlagen (nur wenn sinnvoll anhaken):</div>
+ ${sv?`<label class="chk"><input type="checkbox" id="pfMe"> Messzeilen Elektro aus dem Schaltschema</label><br>`:''}
+ <label class="chk"><input type="checkbox" id="pfMh"> Druckprobe Heizung (${Math.max(1,nH)} Heizkreis${nH>1?'e':''})</label><br>
+ <label class="chk"><input type="checkbox" id="pfMs"> Druckprobe Trinkwasserleitung</label><br>
+ <label class="chk"><input type="checkbox" id="pfMg"> Dichtheitsprüfung Gasleitung</label>
+ <p class="hint">Es entstehen nur <b>Entwürfe</b>. Abschließen machst du selbst.</p>
+ <div class="row"><button class="btn" data-act="pfBack">← zurück</button><div class="spacer"></div><button class="btn" data-act="closeModal">Abbrechen</button><button class="btn pri" data-act="pfMake">Entwurf erstellen</button></div>`);
+ pfGroups();document.querySelectorAll('.pfG').forEach(x=>x.addEventListener('change',pfGroups));const sc=$('#pfSch');if(sc)sc.addEventListener('change',()=>{const me=$('#pfMe');if(me&&!sc.checked)me.checked=false})}
+function pfGewSel(){return [...document.querySelectorAll('.pfG:checked')].map(x=>x.value)}
+function pfGruppen(gs){const m=new Map();gs.forEach(g=>{const t=pickResp([g])||'';if(!m.has(t))m.set(t,[]);m.get(t).push(g)});return [...m.entries()]}
+function pfGroups(){const gr=pfGruppen(pfGewSel());const el=$('#pfGr');if(!el)return;
+ el.innerHTML=gr.length?`Getrennt nach Techniker → <b>${gr.length} Erklärung${gr.length>1?'en':''}</b>: `+gr.map(([t,gs],i)=>`${i+1}) ${gs.map(g=>g+') '+GEW[g].s).join(' + ')} – ${esc(t||'kein Techniker eingetragen')}`).join(' · '):'<span class="res-nok">Bitte mindestens ein Gewerk wählen</span>'}
+async function pfMake(){const {P,b,sv}=PF;const gs=pfGewSel();if(!gs.length){toast('Bitte Gewerk wählen');return}
+ const ksel=$('#pfK'),osel=$('#pfO').value,art=$('#pfA').value,mat=$('#pfMat').checked,sch=$('#pfSch')&&$('#pfSch').checked,me=$('#pfMe')&&$('#pfMe').checked,mh=$('#pfMh').checked,ms=$('#pfMs').checked,mg=$('#pfMg').checked;
+ let c=PF.c;
+ if(!c&&PF.kr){if(ksel&&ksel.value!=='neu'){c=custById(ksel.value);c.kid=PF.kr.id;C_F.forEach(f=>{if(!c[f])c[f]=k2c(PF.kr)[f]});c.lh=cH(c);c.ks=k2c(PF.kr);c.kPend=c.lh!==ksH(c);await DB.put('customers',c);kLog(`Kunde „${c.name}“ mit Datenkern ${PF.kr.id} verknüpft.`)}else c=await kCustFrom(PF.kr.id)}
+ let o=null;if(c){if(osel!=='neu')o=objById(osel);else{o={id:uid(),customerId:c.id,label:P.titel||'',comune:b.comune||c.city||'',prov:c.prov||'BZ',street:b.street||c.street||'',nr:b.nr||'',scala:'',piano:'',interno:'',owner:c.name||'',usage:'civ',kataster:''};S.objects.push(o);await DB.put('objects',o)}}
+ const arbeiten=(P.positionen||[]).filter(p=>POS_GEW(p).length).slice(0,8).map(p=>`${String(p.menge).replace('.',',')}× ${p.n}`).join(', ');
+ const made=[];
+ for(const [tech,grp] of pfGruppen(gs)){
+  const d=newDecl(grp[0]);d.gewerke=grp.slice();d.projekt=P.id;d.art=art;d.customerId=c?c.id:'';d.objectId=o?o.id:'';
+  d.desc=[P.titel,arbeiten?'Hauptarbeiten: '+arbeiten:''].filter(Boolean).join('. ').slice(0,600);
+  d.norms=[...new Set(grp)].map(g=>S.company.norms?.[g]||NORM_DEF[g]).join('; ');d.respTech=tech||pickResp(grp);d.mess.tester=d.respTech;d.alleg.schema=grp.includes('a')&&!!sch;
+  if(mat)d.materials=(P.positionen||[]).filter(p=>POS_GEW(p).some(g=>grp.includes(g))).map(p=>({name:p.n,maker:'',type:'',qty:`${String(p.menge).replace('.',',')} ${p.e||''}`.trim(),mark:''}));
+  if(sch&&sv&&grp.includes('a')){d.boards=[JSON.parse(JSON.stringify(sv.board))];ensureIds(d);d.slpVorschlag=P.id;if(me){d.mess.elec.rows=circuitsFromBoards(d);d.mess.elec.on=true}}
+  const pr=[];if(mh&&grp.includes('c')){const n=Math.max(1,(P.positionen||[]).filter(p=>p.ref==='PH04').reduce((s,p)=>s+(+p.menge||0),0));for(let i=1;i<=n;i++)pr.push({sect:'Heizkreis '+i,medium:'Wasser',ptest:'',dur:'',p0:'',p1:'',maxDrop:''})}
+  if(ms&&grp.includes('d'))pr.push({sect:'Trinkwasserleitung kalt/warm',medium:'Wasser',ptest:'',dur:'',p0:'',p1:'',maxDrop:''});
+  if(mg&&grp.includes('e'))pr.push({sect:'Gasleitung',medium:'Luft',ptest:'',dur:'',p0:'',p1:'',maxDrop:''});
+  if(pr.length){d.mess.press.rows=pr;d.mess.press.on=true}
+  S.decls.push(d);await DB.put('decls',d);made.push(d)}
+ kLog(`Aus Projekt ${P.id}: ${made.map(d=>d.nr).join(', ')} erstellt.`);saveLater('settings',S.company,10);closeModal();
+ try{await kDicoProjekte()}catch(e){}
+ toast(made.length>1?`${made.length} Entwürfe erstellt: ${made.map(d=>d.nr).join(', ')}`:`Entwurf ${made[0].nr} erstellt`);go('editor',{curId:made[0].id,tab:'allg'})}
+
+/* ---- PDF direkt auf Desktop (+ Projektordner) ---- */
+async function pdfSave(d){const W=window.__TAURI__;if(!W||!W.core){doPrint(d);return}
+ await flush();const pr=$('#print');pr.innerHTML=await buildPrint(d);await Promise.all($$('img',pr).map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r})));
+ const c=custById(d.customerId);const name=`DiCo_${d.nr.replace(/\//g,'-')}${c?'_'+c.name.replace(/[^\wäöüÄÖÜß -]/g,''):''}.pdf`;
+ try{const p=kPj(await W.path.desktopDir(),name);await W.core.invoke('save_pdf',{path:p});let extra='';
+  if(d.projekt&&kernOn()){try{const dir=kPj(KC().pfad,'Projekte',d.projekt);if(!(await kEx(dir)))await KF().mkdir(dir,{recursive:true});await KF().copyFile(p,kPj(dir,name));extra=' + Projektordner '+d.projekt}catch(e){}}
+  toast('PDF gespeichert: Desktop'+extra)}
+ catch(e){if(confirm('PDF konnte nicht direkt gespeichert werden:\n'+e+'\n\nStattdessen den Druckdialog öffnen?'))doPrint(d)}}
+function kStart(){(async()=>{try{const W=window.__TAURI__;if(W&&W.path)KVOR=kPj(await W.path.documentDir(),'HTT-Daten')}catch(e){}
+ if(kernOn())await kernSyncD(false);setInterval(()=>kernSyncD(false),300000)})()}
+
 /* ================= Start ================= */
 async function loadAll(){
   S.company=Object.assign(defaultCompany(),await DB.get('settings','company')||{});
@@ -1268,7 +1522,7 @@ async function loadAll(){
 (async()=>{
   try{await DB.open();await loadAll();if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{})}
   catch(e){document.getElementById('main').innerHTML='<div class="card">Fehler beim Öffnen der Datenbank: '+esc(e.message)+'</div>';return}
-  render();
+  render();kStart();
   if(TAURI&&TAURI.app){try{S.version=await TAURI.app.getVersion();$('#appVer').textContent='Version '+S.version}catch(_){}}
   setTimeout(()=>checkUpdate(false),3000);
   setTimeout(()=>checkNorms(false),5000);
