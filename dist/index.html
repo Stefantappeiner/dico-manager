@@ -176,6 +176,7 @@ body.upd #main{padding-top:62px}
   #print .page:last-child{page-break-after:auto;break-after:auto}
   .doc table.dt tr{break-inside:avoid}
 }
+input.ro{background:var(--bg,#f3f5f8);color:var(--muted,#64748b);cursor:default}
 </style>
 </head>
 <body>
@@ -407,7 +408,7 @@ function rerender(){
 }
 
 /* Feld-Bausteine */
-function inp(f,label,o,opt={}){const v=getPath(o,f)??'';return `<label class="fld ${opt.cls||''}"><span>${label}</span><input data-f="${f}" value="${esc(v)}" ${opt.type?`type="${opt.type}"`:''} ${opt.ph?`placeholder="${esc(opt.ph)}"`:''} ${opt.rr?'data-rr':''} ${opt.list?`list="${opt.list}"`:''}></label>`}
+function inp(f,label,o,opt={}){const v=getPath(o,f)??'';return `<label class="fld ${opt.cls||''}"><span>${label}</span><input data-f="${f}" value="${esc(v)}" ${opt.ro?'readonly tabindex="-1" class="ro"':''} ${opt.type?`type="${opt.type}"`:''} ${opt.ph?`placeholder="${esc(opt.ph)}"`:''} ${opt.rr?'data-rr':''} ${opt.list?`list="${opt.list}"`:''}></label>`}
 function txa(f,label,o,opt={}){const v=getPath(o,f)??'';return `<label class="fld ${opt.cls||'full'}"><span>${label}</span><textarea data-f="${f}" rows="${opt.rows||3}" ${opt.ph?`placeholder="${esc(opt.ph)}"`:''}>${esc(v)}</textarea></label>`}
 function sel(f,label,o,options,opt={}){const v=getPath(o,f)??'';return `<label class="fld ${opt.cls||''}"><span>${label}</span><select data-f="${f}" ${opt.rr?'data-rr':''}>${options.map(([k,t])=>`<option value="${esc(k)}" ${String(k)===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`}
 function chk(f,label,o,opt={}){return `<label class="chk ${opt.cls||''}"><input type="checkbox" data-f="${f}" ${getPath(o,f)?'checked':''} ${opt.rr?'data-rr':''}><span>${label}</span></label>`}
@@ -495,9 +496,10 @@ async function act(name,ds,ev,el){
     if(!confirm(`Kunde „${c.name}“ mit allen Objekten löschen?`))return;
     for(const o of S.objects.filter(o=>o.customerId===c.id))await DB.del('objects',o.id);
     S.objects=S.objects.filter(o=>o.customerId!==c.id);S.customers=S.customers.filter(x=>x.id!==c.id);await DB.del('customers',c.id);S.custSel=null;render();break}
-  case 'objNew':{const c=custById(ds.id);const o={id:uid(),customerId:ds.id,label:'',comune:c.city||'',prov:c.prov||'BZ',street:c.street||'',nr:'',scala:'',piano:'',interno:'',owner:c.name||'',usage:'civ',kataster:''};S.objects.push(o);await DB.put('objects',o);render();break}
+  case 'objKern':{const o=objById(ds.id);if(o)await objInKern(o);break}
+   case 'objNew':{const c=custById(ds.id);const o={id:uid(),customerId:ds.id,label:'',comune:c.city||'',prov:c.prov||'BZ',street:c.street||'',nr:'',scala:'',piano:'',interno:'',owner:c.name||'',usage:'civ',kataster:''};S.objects.push(o);await DB.put('objects',o);render();break}
   case 'objDel':{const used=S.decls.filter(x=>x.objectId===ds.id).length;if(used){alert(`Objekt wird in ${used} Erklärung(en) verwendet.`);return}
-    if(!confirm('Objekt löschen?'))return;S.objects=S.objects.filter(o=>o.id!==ds.id);await DB.del('objects',ds.id);render();break}
+    if(!confirm('Objekt löschen?'+(objById(ds.id)&&objById(ds.id).sid?'\nIm Datenkern bleibt der Standort erhalten (löschen dort in der App-Zentrale).':'')))return;{const o=objById(ds.id);if(o&&o.sid){const k=KC();k.stoIgn=[...new Set([...(k.stoIgn||[]),o.sid])];saveLater('settings',S.company,10)}}S.objects=S.objects.filter(o=>o.id!==ds.id);await DB.del('objects',ds.id);render();break}
   /* Firma */
   case 'imgDel':S.company[ds.k]='';saveLater('settings',S.company);render();break;
   /* Backup */
@@ -1133,14 +1135,14 @@ function custDetail(c){
   return `<div class="card" data-scope="c:${c.id}"><div id="kBan">${kBanner(c)}</div><div class="row"><h3 style="margin:0">Kundendaten</h3><div class="spacer"></div><button class="btn sm del" data-act="custDel" data-id="${c.id}">Kunde löschen</button></div>
    <div class="grid" style="margin-top:10px">${inp('name','Name / Firma',c,{cls:'w2'})}${inp('street','Straße, Nr.',c,{cls:'w2'})}${inp('zip','PLZ',c)}${inp('city','Ort',c)}${inp('prov','Prov.',c)}${inp('tax','Steuer-Nr. / MwSt.-Nr.',c)}${inp('phone','Telefon',c)}${inp('email','E-Mail',c)}${txa('notes','Notizen',c,{rows:2})}</div></div>
   <div class="row"><h2>Objekte / Anlagenstandorte</h2><div class="spacer"></div><button class="btn sm" data-act="objNew" data-id="${c.id}">+ Objekt</button></div>
-  ${objs.map(o=>`<div class="card" data-scope="o:${o.id}"><div class="grid">${inp('label','Bezeichnung',o,{cls:'w2',ph:'z. B. Wohnhaus, Top 3'})}${inp('comune','Gemeinde',o)}${inp('prov','Prov.',o)}${inp('street','Straße',o)}${inp('nr','Nr.',o)}${inp('scala','Stiege',o)}${inp('piano','Stock',o)}${inp('interno','Wohnung / Top',o)}
-   ${inp('owner','Eigentümer',o,{cls:'w2'})}${sel('usage','Nutzung',o,USE.map(u=>[u[0],u[1]]))}${inp('kataster','Katasterdaten (Bp./Gp., Sub)',o)}</div>
-   <div class="row" style="margin-top:8px"><div class="spacer"></div><button class="btn sm del" data-act="objDel" data-id="${o.id}">Objekt löschen</button></div></div>`).join('')||'<div class="card empty">Noch keine Objekte.</div>'}
+  ${objs.map(o=>{const ro=kernOn()&&!!o.sid&&!o.sidGone;return `<div class="card" data-scope="o:${o.id}">${ro?`<div class="hint" style="margin:-2px 0 8px">🔗 Standort ${esc(o.sid)} aus dem Datenkern · Adresse, Kataster und Eigentümer änderst du in der App-Zentrale (Stammdaten → Standorte)</div>`:o.sidGone?`<div class="hint" style="margin:-2px 0 8px">Standort ${esc(o.sid)} wurde im Datenkern gelöscht – nur noch in DiCo.</div>`:''}<div class="grid">${inp('label','Bezeichnung',o,{cls:'w2',ph:'z. B. Wohnhaus, Top 3',ro})}${inp('comune','Gemeinde',o,{ro})}${inp('prov','Prov.',o,{ro})}${inp('street','Straße',o,{ro})}${inp('nr','Nr.',o,{ro})}${inp('scala','Stiege',o,{ro})}${inp('piano','Stock',o,{ro})}${inp('interno','Wohnung / Top',o,{ro})}
+   ${inp('owner','Eigentümer',o,{cls:'w2',ro})}${sel('usage','Nutzung',o,USE.map(u=>[u[0],u[1]]))}${inp('kataster','Katasterdaten (Bp./Gp., Sub)',o,{ro})}</div>
+   <div class="row" style="margin-top:8px">${kernOn()&&c.kid&&!o.sid?`<button class="btn sm" data-act="objKern" data-id="${o.id}">🔗 In den Datenkern übernehmen</button>`:''}<div class="spacer"></div><button class="btn sm del" data-act="objDel" data-id="${o.id}">Objekt löschen</button></div></div>`}).join('')||'<div class="card empty">Noch keine Objekte.</div>'}
   ${decls.length?`<h2>Erklärungen dieses Kunden</h2><div class="card" style="padding:0"><table class="t"><tbody>${decls.map(d=>`<tr class="click" data-act="open" data-id="${d.id}"><td><b>${esc(d.nr)}</b></td><td>${fmtD(d.date)}</td><td>${d.gewerke.map(g=>`<span class="badge g">${GEW[g].s}</span>`).join('')}</td><td>${esc(d.desc)}</td><td><span class="badge st-${d.status}">${d.status}</span></td></tr>`).join('')}</tbody></table></div>`:''}`;
 }
 
 /* ================= Ansicht: Firma ================= */
-function imgField(k,label){const v=S.company[k];return `<div class="fld"><span>${label}</span><div class="row" style="align-items:center">${v?`<img src="${v}" style="max-height:60px;max-width:180px;border:1px solid var(--line);border-radius:4px;background:#fff">`:'<span class="hint">kein Bild</span>'}
+function imgField(k,label){const v=S.company[k];if(k==='logo'&&firmaZD())return `<div class="fld"><span>${label}</span><div class="row" style="align-items:center">${v?`<img src="${v}" style="max-height:60px;max-width:180px;border:1px solid var(--line);border-radius:4px;background:#fff">`:'<span class="hint">kein Logo</span>'}<span class="hint">wird in der App-Zentrale gepflegt</span></div></div>`;return `<div class="fld"><span>${label}</span><div class="row" style="align-items:center">${v?`<img src="${v}" style="max-height:60px;max-width:180px;border:1px solid var(--line);border-radius:4px;background:#fff">`:'<span class="hint">kein Bild</span>'}
   <label class="btn sm">Bild wählen…<input type="file" accept="image/*" data-img="${k}" style="display:none"></label>${v?`<button class="btn sm del" data-act="imgDel" data-k="${k}">entfernen</button>`:''}</div></div>`}
 async function imgUpload(el){const f=el.files[0];if(!f)return;let url=await fileToDataURL(f);url=await shrinkImg(url,900);S.company[el.dataset.img]=url;saveLater('settings',S.company,10);render()}
 function shrinkImg(url,max){return new Promise(r=>{const i=new Image();i.onload=()=>{const k=Math.min(1,max/Math.max(i.width,i.height));if(k===1)return r(url);const c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);r(c.toDataURL('image/png'))};i.onerror=()=>r(url);i.src=url})}
@@ -1148,9 +1150,10 @@ function vCompany(){
   const c=S.company;
   return `<h1>Firmendaten</h1><div data-scope="company">
   <div class="card"><h3 style="margin-top:0">Unternehmen</h3><div class="grid">
-   ${inp('name','Firmenname',c,{cls:'w2'})}${inp('owner','Inhaber / gesetzl. Vertreter (Erklärender)',c)}${inp('resp','Technischer Verantwortlicher (1)',c)}
-   ${inp('street','Straße, Nr.',c,{cls:'w2'})}${inp('zip','PLZ',c)}${inp('city','Ort',c)}${inp('prov','Prov.',c)}
-   ${inp('phone','Telefon',c)}${inp('email','E-Mail',c)}${inp('pec','PEC',c)}${inp('vat','MwSt.-Nr. / P.IVA',c)}</div></div>
+   ${firmaZD()?`<div class="hint full" style="margin-bottom:4px">🔗 Name, Adresse, Kontakt, MwSt-Nr. und Logo gelten für alle Apps und werden in der <b>App-Zentrale</b> (Stammdaten → Firma) gepflegt. Inhaber, Verantwortliche, Eintragungen, Stempel und Unterschriften bleiben hier in DiCo.</div>`:''}
+   ${inp('name','Firmenname',c,{cls:'w2',ro:firmaZD()})}${inp('owner','Inhaber / gesetzl. Vertreter (Erklärender)',c)}${inp('resp','Technischer Verantwortlicher (1)',c)}
+   ${inp('street','Straße, Nr.',c,{cls:'w2',ro:firmaZD()})}${inp('zip','PLZ',c,{ro:firmaZD()})}${inp('city','Ort',c,{ro:firmaZD()})}${inp('prov','Prov.',c,{ro:firmaZD()})}
+   ${inp('phone','Telefon',c,{ro:firmaZD()})}${inp('email','E-Mail',c,{ro:firmaZD()})}${inp('pec','PEC',c,{ro:firmaZD()})}${inp('vat','MwSt.-Nr. / P.IVA',c,{ro:firmaZD()})}</div></div>
   <div class="card"><h3 style="margin-top:0">Eintragungen</h3>
    ${chk('regImp','eingetragen im Handelsregister der Handelskammer',c,{rr:1})}
    ${c.regImp?`<div class="grid">${inp('cciaaCity','Handelskammer',c)}${inp('cciaaNr','Nr. (REA / Handelsregister)',c)}</div>`:''}
@@ -1350,21 +1353,25 @@ async function kernSyncDInner(manuell){
   const pf=(await kRd('projekte.json'))||{app:'htt-daten',v:1,typ:'projekte',eintraege:[]};
   const ff=await kRd('firma.json');
   KD={kunden:(kf.eintraege||[]).filter(r=>!r.geloescht),projekte:(pf.eintraege||[]).filter(r=>!r.geloescht),firma:ff&&ff.daten,alle:kf.eintraege||[]};
-  // Firma
+  // Firma: gepflegt in der App-Zentrale – hier nur übernehmen; fehlende Felder im Kern werden einmalig ergänzt
   const fo=fFromCo(),hl=fH(fo);
-  if(!ff||!ff.daten){if(S.company.name){await kWr('firma.json',{app:'htt-daten',v:1,typ:'firma',daten:fo,geaendert:kNowI(),von:'dico-manager'});k.hf=hl}}
-  else{const hc=fH(ff.daten),lok=hl!==k.hf,ker=hc!==k.hf;
-   if(hl===hc)k.hf=hl;
-   else if(ker&&!lok){fToCo(ff.daten);k.hf=fH(fFromCo());upd++;kLog('Firmendaten aus '+(ff.von||'Datenkern')+' übernommen.')}
-   else{if(lok&&ker)kLog('Firmendaten hier und in '+(ff.von||'einer anderen App')+' geändert – Stand aus DiCo übernommen.');ff.daten=Object.assign(ff.daten,fo);ff.geaendert=kNowI();ff.von='dico-manager';await kWr('firma.json',ff);k.hf=hl}}
+  if(!ff||!ff.daten){if(S.company.name){await kWr('firma.json',{app:'htt-daten',v:1,typ:'firma',daten:fo,geaendert:kNowI(),von:'dico-manager'});k.hf=hl}k.firmaKern=false}
+  else{const kd={},fehlt={};F_MAP.forEach(([,b])=>{if(b in ff.daten)kd[b]=ff.daten[b]??'';else if(fo[b])fehlt[b]=fo[b]});
+   if(Object.keys(kd).some(b=>String(kd[b])!==String(fo[b]??''))){fToCo(kd);upd++;kLog('Firmendaten aus '+(ff.von==='app-zentrale'?'der App-Zentrale':ff.von||'dem Datenkern')+' übernommen.')}
+   if(Object.keys(fehlt).length){Object.assign(ff.daten,fehlt);await kWr('firma.json',ff)}
+   k.hf=fH(fFromCo());k.firmaKern=true}
   // verknüpfte Kunden
   for(const c of S.customers){if(!c.kid)continue;const r=KD.alle.find(x=>x.id===c.kid);
+   if(r&&r.geloescht&&r.ersetzt){let z=r.ersetzt,g=0;while(KD.alle.find(x=>x.id===z&&x.geloescht&&x.ersetzt)&&g++<9)z=KD.alle.find(x=>x.id===z).ersetzt;const zr=KD.alle.find(x=>x.id===z&&!x.geloescht);
+    if(zr){kLog(`Kunde „${c.name}“ wurde in der App-Zentrale mit „${zr.name}“ zusammengeführt – Verknüpfung umgestellt.`);c.kid=zr.id;Object.assign(c,k2c(zr));c.ks=k2c(zr);c.lh=cH(c);c.kPend=false;c.kBoth=false;c.kidGone=false;upd++;await DB.put('customers',c);continue}}
    if(!r||r.geloescht){if(!c.kidGone){c.kidGone=true;kLog(`Kunde „${c.name}“ wurde im Datenkern gelöscht – bleibt in DiCo erhalten.`);await DB.put('customers',c)}continue}
    if(c.kidGone){c.kidGone=false}
    const nk=k2c(r),hk=cH(nk),hc=cH(c);
    if(hc===hk){if(ksH(c)!==hk||c.lh!==hk||c.kPend){c.ks=nk;c.lh=hk;c.kPend=false;c.kBoth=false;await DB.put('customers',c)}}
    else if(hc===c.lh&&hk!==ksH(c)){const alt=c.ks||{};const gf=C_F.filter(f=>!c.ks||String(nk[f]??'')!==String(alt[f]??''));gf.forEach(f=>c[f]=nk[f]);c.ks=nk;c.lh=cH(c);c.kPend=false;c.kBoth=false;upd++;kLog(`Kunde „${c.name}“ aus ${r.von||'Datenkern'} aktualisiert.`);await DB.put('customers',c)}
    else if(hc!==c.lh){const both=hk!==ksH(c);if(!c.kPend||c.kBoth!==both){c.kPend=true;c.kBoth=both;await DB.put('customers',c)}}}
+  // Anlagenstandorte (gepflegt in der App-Zentrale)
+  upd+=await kStoSync();
   // Erklärungen → Projekt (Feld „dico“)
   await kDicoProjekte(pf);
   k.last=kNowI();k.fehler='';saveLater('settings',S.company,10);await kStatusD(true);
@@ -1374,6 +1381,39 @@ async function kernSyncDInner(manuell){
   if(S.view!=='editor')render();return true}
  catch(e){k.fehler=String(e&&e.message||e);saveLater('settings',S.company,10);if(manuell)alert('Datenkern-Abgleich fehlgeschlagen:\n'+k.fehler);return false}
  finally{KBUSY=false}}
+/* Anlagenstandorte: Datenkern (standorte.json) ↔ DiCo-Objekte */
+const O_F=['label','street','nr','scala','piano','interno','comune','prov','kataster','owner'];
+const firmaZD=()=>kernOn()&&!!KC().firmaKern;
+const stoN=x=>String(x||'').toLowerCase().replace(/ß/g,'ss').replace(/strasse|str\./g,'str').replace(/[^a-z0-9äöü]/g,'');
+const stoKeyD=s=>[s.street,s.nr,s.comune,s.interno].map(stoN).join('|');
+async function kStoSync(){const k=KC();k.stoIgn=k.stoIgn||[];let upd=0;
+ const sf=await kRd('standorte.json');const all=(sf&&sf.eintraege)||[];const byId={};all.forEach(s=>byId[s.id]=s);KD.std=all.filter(s=>!s.geloescht);
+ for(const o of S.objects.slice()){const c=custById(o.customerId);
+  if(!o.sid){const s=KD.std.find(s=>(s.dicoIds||[]).includes(o.id));if(!(s&&c&&c.kid===s.kunde))continue;o.sid=s.id;await DB.put('objects',o);kLog(`Objekt „${o.label||o.street}“ mit Standort ${s.id} verknüpft.`)}
+  let s=byId[o.sid],g=0;while(s&&s.geloescht&&s.ersetzt&&g++<9)s=byId[s.ersetzt];
+  if(!s||s.geloescht){if(!o.sidGone){o.sidGone=true;kLog(`Standort ${o.sid} wurde im Datenkern gelöscht – Objekt „${o.label||o.street}“ bleibt in DiCo.`);await DB.put('objects',o)}continue}
+  if(s.id!==o.sid){const other=S.objects.find(x=>x!==o&&x.sid===s.id);
+   if(other){for(const d of S.decls)if(d.objectId===o.id){d.objectId=other.id;await DB.put('decls',d)}S.objects=S.objects.filter(x=>x!==o);await DB.del('objects',o.id);kLog(`Standort ${o.sid} wurde mit ${s.id} zusammengeführt – Erklärungen umgestellt.`);upd++;continue}
+   kLog(`Standort ${o.sid} wurde mit ${s.id} zusammengeführt.`);o.sid=s.id;await DB.put('objects',o)}
+  const ch=O_F.some(f=>String(o[f]??'')!==String(s[f]??''))||o.sidGone;
+  if(ch){O_F.forEach(f=>o[f]=s[f]??'');o.sidGone=false;upd++;await DB.put('objects',o)}}
+ for(const s of KD.std){if(k.stoIgn.includes(s.id)||S.objects.some(o=>o.sid===s.id))continue;const c=S.customers.find(c=>c.kid===s.kunde);if(!c)continue;
+  const m=S.objects.find(o=>!o.sid&&o.customerId===c.id&&stoN(o.street)&&stoKeyD(o)===stoKeyD(s));
+  if(m){m.sid=s.id;O_F.forEach(f=>m[f]=s[f]??'');await DB.put('objects',m);kLog(`Objekt „${m.label||m.street}“ mit Standort ${s.id} verknüpft.`);continue}
+  const o={id:uid(),customerId:c.id,usage:'civ',sid:s.id};O_F.forEach(f=>o[f]=s[f]||'');S.objects.push(o);await DB.put('objects',o);upd++;kLog(`Standort „${s.label||s.street}“ (${s.id}) aus dem Datenkern übernommen.`)}
+ // Vorschlagsliste für die App-Zentrale: Objekte von Kern-Kunden, die noch keinen Standort im Datenkern haben
+ const imp=S.objects.filter(o=>!o.sid).map(o=>{const c=custById(o.customerId);if(!c||!c.kid)return null;const r={dicoId:o.id,kunde:c.kid,kundeName:c.name};O_F.forEach(f=>r[f]=o[f]||'');return r}).filter(Boolean);
+ const ip=kPj(k.pfad,'_import'),ipf=kPj(ip,'dico-standorte.json'),h=JSON.stringify(imp);
+ if(h!==k.impH){try{if(imp.length||await kEx(ipf)){if(!(await kEx(ip)))await KF().mkdir(ip,{recursive:true});await KF().writeTextFile(ipf,JSON.stringify({app:'dico-manager',erstellt:kNowI(),eintraege:imp},null,1))}k.impH=h}catch(e){}}
+ return upd}
+async function objInKern(o){const c=custById(o.customerId);if(!kernOn()||!c||!c.kid)return;
+ if(!confirm(`Standort „${o.label||[o.street,o.nr].join(' ')}“ in den Datenkern übernehmen?\nEr steht dann auch im Angebots-Assistenten und in der App-Zentrale zur Verfügung.`))return;
+ try{await HTT.sperre(KC().pfad,async()=>{const f=(await kRd('standorte.json'))||{app:'htt-daten',v:1,typ:'standorte',eintraege:[]};f.eintraege=f.eintraege||[];
+  let s=f.eintraege.find(s=>!s.geloescht&&s.kunde===c.kid&&stoN(s.street)&&stoKeyD(s)===stoKeyD(o));
+  if(!s){let mx=0;f.eintraege.forEach(x=>{const m=String(x.id||'').match(/^S-(\d+)$/);if(m)mx=Math.max(mx,+m[1])});s={id:'S-'+String(mx+1).padStart(4,'0'),kunde:c.kid};O_F.forEach(x=>s[x]=o[x]||'');f.eintraege.push(s)}
+  s.dicoIds=[...new Set([...(s.dicoIds||[]),o.id])];s.geaendert=kNowI();s.von='dico-manager';f.geaendert=kNowI();await kWr('standorte.json',f);o.sid=s.id;o.sidGone=false;KD.std=f.eintraege.filter(x=>!x.geloescht)});
+  await DB.put('objects',o);kLog(`Objekt „${o.label||o.street}“ als ${o.sid} in den Datenkern übernommen.`);toast('🔗 Standort '+o.sid+' im Datenkern');render()}
+ catch(e){alert('Übernahme fehlgeschlagen:\n'+(e.message||e))}}
 function dicoEintrag(d){return{nr:d.nr,datum:d.date,gewerke:d.gewerke.slice(),status:d.status,techniker:d.respTech||''}}
 async function kDicoProjekte(pf){if(!pf&&kernOn())return HTT.sperre(KC().pfad,()=>kDicoProjekteInner(null));return kDicoProjekteInner(pf)}
 async function kDicoProjekteInner(pf){
@@ -1488,12 +1528,12 @@ function pfSel(id){const P=KD.projekte.find(x=>x.id===id);if(!P)return;const gw=
  const kand=!c&&kr?S.customers.filter(x=>!x.kid&&((kNorm(x.tax)&&(kNorm(x.tax)===kNorm(kr.piva)||kNorm(x.tax)===kNorm(kr.cf)))||kNorm(x.name)===kNorm(kr.name))):[];
  const b=parseBaust(P.baustelle);const sv=schemaVorschlag(P);
  PF={P,gw,c,kr,kand,b,sv};
- const objs=c?S.objects.filter(o=>o.customerId===c.id):[];const om=objs.find(o=>kNorm(o.street)===kNorm(b.street)&&(!b.nr||kNorm(o.nr)===kNorm(b.nr)));
+ const objs=c?S.objects.filter(o=>o.customerId===c.id):[];const om=objs.find(o=>P.standort&&o.sid===P.standort)||objs.find(o=>kNorm(o.street)===kNorm(b.street)&&(!b.nr||kNorm(o.nr)===kNorm(b.nr)));const ks=!om&&P.standort&&(KD.std||[]).find(s=>s.id===P.standort);PF.ks=ks;
  const nH=(P.positionen||[]).filter(p=>p.ref==='PH04').reduce((s,p)=>s+(+p.menge||0),0);
  openModal(`<h2 style="margin-top:0">📋 ${esc(P.id)} · ${esc(P.titel||'')}</h2>
  <div class="grid">
   <label class="fld w2"><span>Auftraggeber</span>${c?`<div>✓ <b>${esc(c.name)}</b> (in DiCo vorhanden)</div>`:kr?`<select id="pfK"><option value="neu">aus dem Datenkern übernehmen: ${esc(kr.name)}</option>${kand.map(x=>`<option value="${x.id}">mit vorhandenem DiCo-Kunden verknüpfen: ${esc(x.name)}${x.city?' ('+esc(x.city)+')':''}</option>`).join('')}</select>`:`<div class="res-nok">Kunde ${esc(P.kundeName||'')} nicht im Datenkern – bitte nachher wählen</div>`}</label>
-  <label class="fld w2"><span>Anlagenstandort</span><select id="pfO">${objs.map(o=>`<option value="${o.id}" ${o===om?'selected':''}>${esc([o.label,o.street,o.nr,o.comune].filter(Boolean).join(' '))}</option>`).join('')}<option value="neu" ${om?'':'selected'}>neu aus Baustelle: ${esc(P.baustelle||'–')}</option></select></label>
+  <label class="fld w2"><span>Anlagenstandort</span><select id="pfO">${objs.map(o=>`<option value="${o.id}" ${o===om?'selected':''}>${esc([o.label,o.street,o.nr,o.comune].filter(Boolean).join(' '))}</option>`).join('')}${ks?`<option value="sto" selected>aus dem Datenkern (${esc(ks.id)}): ${esc([ks.label,ks.street,ks.nr,ks.comune].filter(Boolean).join(' '))}</option>`:''}<option value="neu" ${om||ks?'':'selected'}>neu aus Baustelle: ${esc(P.baustelle||'–')}</option></select></label>
   <label class="fld"><span>Art der Arbeiten</span><select id="pfA">${ART.map(a=>`<option value="${a[0]}" ${(S.company.pfDef||{}).art===a[0]?'selected':''}>${a[1]}</option>`).join('')}</select></label>
  </div>
  <h3>Gewerke</h3><div class="chips">${Object.keys(GEW).map(g=>`<label><input type="checkbox" class="pfG" value="${g}" ${gw.includes(g)?'checked':''}> ${g}) ${GEW[g].s}</label>`).join('')}</div>
@@ -1521,7 +1561,7 @@ async function pfMake(){const {P,b,sv}=PF;const gs=pfGewSel();if(!gs.length){toa
  {const o=S.company.pfDef||{};S.company.pfDef={art,mat,sch:$('#pfSch')?sch:!!o.sch,me:$('#pfMe')?me:!!o.me,mh,ms,mg};saveLater('settings',S.company,10)}
  let c=PF.c;
  if(!c&&PF.kr){if(ksel&&ksel.value!=='neu'){c=custById(ksel.value);c.kid=PF.kr.id;C_F.forEach(f=>{if(!c[f])c[f]=k2c(PF.kr)[f]});c.lh=cH(c);c.ks=k2c(PF.kr);c.kPend=c.lh!==ksH(c);await DB.put('customers',c);kLog(`Kunde „${c.name}“ mit Datenkern ${PF.kr.id} verknüpft.`)}else c=await kCustFrom(PF.kr.id)}
- let o=null;if(c){if(osel!=='neu')o=objById(osel);else{o={id:uid(),customerId:c.id,label:P.titel||'',comune:b.comune||c.city||'',prov:c.prov||'BZ',street:b.street||c.street||'',nr:b.nr||'',scala:'',piano:'',interno:'',owner:c.name||'',usage:'civ',kataster:''};S.objects.push(o);await DB.put('objects',o)}}
+ let o=null;if(c){if(osel==='sto'&&PF.ks){o=S.objects.find(x=>x.sid===PF.ks.id);if(!o){o={id:uid(),customerId:c.id,usage:'civ',sid:PF.ks.id};O_F.forEach(f=>o[f]=PF.ks[f]||'');S.objects.push(o);await DB.put('objects',o)}}else if(osel!=='neu')o=objById(osel);else{o={id:uid(),customerId:c.id,label:P.titel||'',comune:b.comune||c.city||'',prov:c.prov||'BZ',street:b.street||c.street||'',nr:b.nr||'',scala:'',piano:'',interno:'',owner:c.name||'',usage:'civ',kataster:''};S.objects.push(o);await DB.put('objects',o)}}
  const arbeiten=(P.positionen||[]).filter(p=>POS_GEW(p).length).slice(0,8).map(p=>`${String(p.menge).replace('.',',')}× ${p.n}`).join(', ');
  const made=[];
  for(const [tech,grp] of pfGruppen(gs)){
