@@ -516,7 +516,7 @@ async function act(name,ds,ev,el){
   case 'kApply':kApply();break;
   case 'kSync':kernSyncD(true);break;
   case 'kProt':openModal(`<h2 style="margin-top:0">🔗 Datenkern – Protokoll</h2><div style="max-height:60vh;overflow:auto"><table class="t"><tbody>${(KC().prot||[]).map(p=>`<tr><td class="hint" style="white-space:nowrap">${new Date(p.t).toLocaleString('de-DE')}</td><td>${esc(p.text)}</td></tr>`).join('')||'<tr><td>Noch keine Einträge.</td></tr>'}</tbody></table></div><div class="row" style="margin-top:10px"><div class="spacer"></div><button class="btn" data-act="closeModal">Schließen</button></div>`);break;
-  case 'kOff':if(!confirm('Verbindung zum Datenkern trennen?\nDie Daten bleiben in DiCo und im Ordner erhalten.'))return;KC().an=false;kLog('Verbindung getrennt');saveLater('settings',S.company,10);render();break;
+  case 'kOff':if(!confirm('Verbindung zum Datenkern trennen?\nDie Daten bleiben in DiCo und im Ordner erhalten.'))return;KC().an=false;kLog('Verbindung getrennt');kStatusD(false);saveLater('settings',S.company,10);render();break;
   case 'kCustPush':case 'kCustKeep':case 'kCustPull':kCustAct(name,ds.id);break;
   case 'kImport':S.kq='';kImportModal();break;
   case 'kImp':{const c=await kCustFrom(ds.id);closeModal();if(c){S.custSel=c.id;go('customers');toast('Kunde übernommen')}break}
@@ -1342,7 +1342,7 @@ async function kernSyncD(manuell){
    else if(hc!==c.lh){const both=hk!==ksH(c);if(!c.kPend||c.kBoth!==both){c.kPend=true;c.kBoth=both;await DB.put('customers',c)}}}
   // Erklärungen → Projekt (Feld „dico“)
   await kDicoProjekte(pf);
-  k.last=kNowI();k.fehler='';saveLater('settings',S.company,10);
+  k.last=kNowI();k.fehler='';saveLater('settings',S.company,10);await kStatusD(true);
   if(upd&&!manuell)toast(`🔗 Datenkern: ${upd} Änderung${upd>1?'en':''} übernommen`);
   if(manuell)toast('🔗 Datenkern abgeglichen'+(upd?` · ${upd} übernommen`:''));
   if(!$('#modal').classList.contains('hidden'))return true;
@@ -1357,6 +1357,7 @@ async function kDicoProjekte(pf){
   if(JSON.stringify(neu)!==JSON.stringify(alt)&&(neu.length||alt.length)){r.dico=neu;r.dicoGeaendert=kNowI();dirty=true}});
  if(dirty){pf.geaendert=kNowI();await kWr('projekte.json',pf)}
  KD.projekte=(pf.eintraege||[]).filter(r=>!r.geloescht)}
+async function kStatusD(an){try{const dir=kPj(KC().pfad,'_status');if(!(await kEx(dir)))await KF().mkdir(dir,{recursive:true});await KF().writeTextFile(kPj(dir,'dico-manager.json'),JSON.stringify({app:'dico-manager',name:'DiCo Manager',version:S.version||'',an,last:KC().last||kNowI(),fehler:''},null,1))}catch(e){}}
 let KDT=null;function kDicoBald(){if(!kernOn())return;clearTimeout(KDT);KDT=setTimeout(()=>kDicoProjekte().catch(()=>{}),1500)}
 
 /* ---- Ansicht „Datenkern“ ---- */
