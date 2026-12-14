@@ -357,7 +357,7 @@ function newDecl(gIn){
     alleg:{progetto:false,relazione:true,schema:false,precedenti:false,certificato:true,nonnorm:false},
     allegRef:{},optional:'',respTech:pickResp([g]),notes:'',
     materials:[],
-    mess:{date:today(),tester:pickResp([g]),instrument:'',serial:'',calib:'',
+    mess:{date:today(),tester:pickResp([g]),instrument:S.company.mInstr||'',serial:S.company.mSerial||'',calib:S.company.mCalib||'',
       elec:{on:['a','b'].includes(g),net:'TT',volt:'230/400 V',re:'',idnMain:'30',visual:{},rows:[]},
       press:{on:['c','d','e','g'].includes(g),rows:[],flush:false,remark:''},
       flue:{on:['c','e'].includes(g),gen:'',fuel:'',co:'',co2:'',o2:'',tf:'',ta:'',eta:''}},
@@ -510,6 +510,7 @@ async function act(name,ds,ev,el){
   case 'normLater':S.company.normsDismissed=S.normsRemote?.stand;saveLater('settings',S.company);$('#normBar').classList.add('hidden');break;
   case 'updInstall':installUpdate();break;
   /* Datenkern */
+  case 'mGeraet':d.mess.instrument=S.company.mInstr||'';d.mess.serial=S.company.mSerial||'';d.mess.calib=S.company.mCalib||'';saveLater('decls',d);render();break;
   case 'kPick':kPick();break;
   case 'kConnect':kConnect();break;
   case 'kApply':kApply();break;
@@ -699,6 +700,7 @@ function resCell(v){return v==='ok'?'<span class="res-ok">✓ i.O.</span>':v==='
 function tMess(d){
   const m=d.mess,e=m.elec,p=m.press,f=m.flue;const tt=ttCheck(e);
   return `<div class="card"><h3 style="margin-top:0">Prüfung allgemein</h3><div class="grid">
+   ${(S.company.mInstr||S.company.mSerial)&&(d.mess.instrument!==(S.company.mInstr||'')||d.mess.serial!==(S.company.mSerial||'')||d.mess.calib!==(S.company.mCalib||''))?`<div class="row" style="margin-bottom:8px"><span class="hint">Messgerät aus den Firmendaten: <b>${esc([S.company.mInstr,S.company.mSerial].filter(Boolean).join(' · '))}</b></span><button class="btn sm" data-act="mGeraet">übernehmen</button></div>`:''}
    ${inp('mess.date','Prüfdatum',d,{type:'date'})}${respPicker(d,'mess.tester','Prüfer').field}${inp('mess.instrument','Messgerät (Hersteller/Typ)',d)}${inp('mess.serial','Seriennummer',d)}${inp('mess.calib','Kalibriert am / bis',d)}</div>
    <div class="row" style="margin-top:10px;gap:20px">${chk('mess.elec.on','Elektrische Prüfung (CEI 64-8/6)',d,{rr:1})}${chk('mess.press.on','Druck-/Dichtheitsprüfung',d,{rr:1})}${chk('mess.flue.on','Abgas-/Verbrennungsanalyse',d,{rr:1})}</div></div>
   ${e.on?`<div class="card"><h3 style="margin-top:0">Elektrische Prüfung – Verifiche CEI 64-8/6</h3>
@@ -1165,6 +1167,8 @@ function vCompany(){
   <div class="card"><h3 style="margin-top:0">Logo, Stempel &amp; Unterschriften</h3><div class="grid" style="grid-template-columns:1fr 1fr">
    ${imgField('logo','Logo (Briefkopf)')}${imgField('stamp','Firmenstempel')}${imgField('sigOwner','Unterschrift Inhaber / Erklärender')}${imgField('sigResp','Unterschrift techn. Verantwortlicher (1)')}</div>
    <p class="hint">Tipp: Unterschrift auf weißem Papier fotografieren/scannen, zuschneiden, als PNG hochladen.</p></div>
+  <div class="card"><h3 style="margin-top:0">Messgerät (Vorgabe für neue Messprotokolle)</h3><div class="grid">${inp('mInstr','Messgerät (Hersteller/Typ)',c,{ph:'z. B. Fluke 1664 FC'})}${inp('mSerial','Seriennummer',c)}${inp('mCalib','Kalibriert am / bis',c,{ph:'z. B. 03/2026 – 03/2027'})}</div>
+   <p class="hint">Wird in jede neue Erklärung eingetragen. Im Messprotokoll kann es pro Erklärung überschrieben werden.</p></div>
   <div class="card"><h3 style="margin-top:0">Vorgaben</h3><div class="grid">${sel('lang','Standard-Sprache neuer Erklärungen',c,[['both','Zweisprachig DE / IT'],['de','Deutsch'],['it','Italiano']])}</div>
    <h3>Nummernkreis der Erklärungen</h3>
    <div class="grid">
@@ -1461,19 +1465,19 @@ function pfSel(id){const P=KD.projekte.find(x=>x.id===id);if(!P)return;const gw=
  <div class="grid">
   <label class="fld w2"><span>Auftraggeber</span>${c?`<div>✓ <b>${esc(c.name)}</b> (in DiCo vorhanden)</div>`:kr?`<select id="pfK"><option value="neu">aus dem Datenkern übernehmen: ${esc(kr.name)}</option>${kand.map(x=>`<option value="${x.id}">mit vorhandenem DiCo-Kunden verknüpfen: ${esc(x.name)}${x.city?' ('+esc(x.city)+')':''}</option>`).join('')}</select>`:`<div class="res-nok">Kunde ${esc(P.kundeName||'')} nicht im Datenkern – bitte nachher wählen</div>`}</label>
   <label class="fld w2"><span>Anlagenstandort</span><select id="pfO">${objs.map(o=>`<option value="${o.id}" ${o===om?'selected':''}>${esc([o.label,o.street,o.nr,o.comune].filter(Boolean).join(' '))}</option>`).join('')}<option value="neu" ${om?'':'selected'}>neu aus Baustelle: ${esc(P.baustelle||'–')}</option></select></label>
-  <label class="fld"><span>Art der Arbeiten</span><select id="pfA">${ART.map(a=>`<option value="${a[0]}">${a[1]}</option>`).join('')}</select></label>
+  <label class="fld"><span>Art der Arbeiten</span><select id="pfA">${ART.map(a=>`<option value="${a[0]}" ${(S.company.pfDef||{}).art===a[0]?'selected':''}>${a[1]}</option>`).join('')}</select></label>
  </div>
  <h3>Gewerke</h3><div class="chips">${Object.keys(GEW).map(g=>`<label><input type="checkbox" class="pfG" value="${g}" ${gw.includes(g)?'checked':''}> ${g}) ${GEW[g].s}</label>`).join('')}</div>
  <div id="pfGr" class="hint" style="margin-top:6px"></div>
  <h3>Übernehmen</h3>
- <label class="chk"><input type="checkbox" id="pfMat" checked> Materialliste aus den Angebotspositionen (Bezeichnung, Menge – Hersteller/Typ ergänzt du)</label><br>
- ${sv?`<label class="chk"><input type="checkbox" id="pfSch"> Schaltschema-Vorschlag übernehmen</label><div class="hint" style="margin:2px 0 6px 24px">${esc(sv.text)}</div>`:''}
+ <label class="chk"><input type="checkbox" id="pfMat" ${(S.company.pfDef||{mat:true}).mat!==false?'checked':''}> Materialliste aus den Angebotspositionen (Bezeichnung, Menge – Hersteller/Typ ergänzt du)</label><br>
+ ${sv?`<label class="chk"><input type="checkbox" id="pfSch" ${(S.company.pfDef||{}).sch?'checked':''}> Schaltschema-Vorschlag übernehmen</label><div class="hint" style="margin:2px 0 6px 24px">${esc(sv.text)}</div>`:''}
  <div class="hint" style="margin-top:6px">Messprotokoll-Vorlagen (nur wenn sinnvoll anhaken):</div>
- ${sv?`<label class="chk"><input type="checkbox" id="pfMe"> Messzeilen Elektro aus dem Schaltschema</label><br>`:''}
- <label class="chk"><input type="checkbox" id="pfMh"> Druckprobe Heizung (${Math.max(1,nH)} Heizkreis${nH>1?'e':''})</label><br>
- <label class="chk"><input type="checkbox" id="pfMs"> Druckprobe Trinkwasserleitung</label><br>
- <label class="chk"><input type="checkbox" id="pfMg"> Dichtheitsprüfung Gasleitung</label>
- <p class="hint">Es entstehen nur <b>Entwürfe</b>. Abschließen machst du selbst.</p>
+ ${sv?`<label class="chk"><input type="checkbox" id="pfMe" ${(S.company.pfDef||{}).me&&(S.company.pfDef||{}).sch?'checked':''}> Messzeilen Elektro aus dem Schaltschema</label><br>`:''}
+ <label class="chk"><input type="checkbox" id="pfMh" ${(S.company.pfDef||{}).mh?'checked':''}> Druckprobe Heizung (${Math.max(1,nH)} Heizkreis${nH>1?'e':''})</label><br>
+ <label class="chk"><input type="checkbox" id="pfMs" ${(S.company.pfDef||{}).ms?'checked':''}> Druckprobe Trinkwasserleitung</label><br>
+ <label class="chk"><input type="checkbox" id="pfMg" ${(S.company.pfDef||{}).mg?'checked':''}> Dichtheitsprüfung Gasleitung</label>
+ <p class="hint">Es entstehen nur <b>Entwürfe</b>. Abschließen machst du selbst. Die Häkchen von „Übernehmen“ werden für das nächste Mal gemerkt.</p>
  <div class="row"><button class="btn" data-act="pfBack">← zurück</button><div class="spacer"></div><button class="btn" data-act="closeModal">Abbrechen</button><button class="btn pri" data-act="pfMake">Entwurf erstellen</button></div>`);
  pfGroups();document.querySelectorAll('.pfG').forEach(x=>x.addEventListener('change',pfGroups));const sc=$('#pfSch');if(sc)sc.addEventListener('change',()=>{const me=$('#pfMe');if(me&&!sc.checked)me.checked=false})}
 function pfGewSel(){return [...document.querySelectorAll('.pfG:checked')].map(x=>x.value)}
@@ -1482,6 +1486,7 @@ function pfGroups(){const gr=pfGruppen(pfGewSel());const el=$('#pfGr');if(!el)re
  el.innerHTML=gr.length?`Getrennt nach Techniker → <b>${gr.length} Erklärung${gr.length>1?'en':''}</b>: `+gr.map(([t,gs],i)=>`${i+1}) ${gs.map(g=>g+') '+GEW[g].s).join(' + ')} – ${esc(t||'kein Techniker eingetragen')}`).join(' · '):'<span class="res-nok">Bitte mindestens ein Gewerk wählen</span>'}
 async function pfMake(){const {P,b,sv}=PF;const gs=pfGewSel();if(!gs.length){toast('Bitte Gewerk wählen');return}
  const ksel=$('#pfK'),osel=$('#pfO').value,art=$('#pfA').value,mat=$('#pfMat').checked,sch=$('#pfSch')&&$('#pfSch').checked,me=$('#pfMe')&&$('#pfMe').checked,mh=$('#pfMh').checked,ms=$('#pfMs').checked,mg=$('#pfMg').checked;
+ {const o=S.company.pfDef||{};S.company.pfDef={art,mat,sch:$('#pfSch')?sch:!!o.sch,me:$('#pfMe')?me:!!o.me,mh,ms,mg};saveLater('settings',S.company,10)}
  let c=PF.c;
  if(!c&&PF.kr){if(ksel&&ksel.value!=='neu'){c=custById(ksel.value);c.kid=PF.kr.id;C_F.forEach(f=>{if(!c[f])c[f]=k2c(PF.kr)[f]});c.lh=cH(c);c.ks=k2c(PF.kr);c.kPend=c.lh!==ksH(c);await DB.put('customers',c);kLog(`Kunde „${c.name}“ mit Datenkern ${PF.kr.id} verknüpft.`)}else c=await kCustFrom(PF.kr.id)}
  let o=null;if(c){if(osel!=='neu')o=objById(osel);else{o={id:uid(),customerId:c.id,label:P.titel||'',comune:b.comune||c.city||'',prov:c.prov||'BZ',street:b.street||c.street||'',nr:b.nr||'',scala:'',piano:'',interno:'',owner:c.name||'',usage:'civ',kataster:''};S.objects.push(o);await DB.put('objects',o)}}
