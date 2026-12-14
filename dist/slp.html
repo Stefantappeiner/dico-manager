@@ -427,8 +427,8 @@ const SYMS=[
 const SYM={}; SYMS.forEach(([cat,l])=>l.forEach(([k,n,s])=>{ SYM[k]={n,cat,s}; }));
 const symSvg=k=>`<g stroke="#111" stroke-width="1.4" fill="none">${(SYM[k]||SYM.k_no).s}</g>`;
 const LBL={
- de:{titel:'Stromlaufplan – Einlinienschema',netz:'Netz',vertrag:'Vertragsleistung',verteiler:'Verteiler',bez:'Bezeichnung',kreis:'Stromkreis',phase:'Phase',schutz:'Schutzorgan',icn:'Icn [kA]',fi:'IΔn / FI-Typ',kabel:'Kabeltyp',form:'Adern × mm²',posa:'Verlegeart',laenge:'Länge [m]',p:'P [kW]',ib:'Ib [A]',iz:'Iz [A]',du:'ΔU ges. [%]',status:'Prüfung',firma:'Firma',kunde:'Kunde',adresse:'Adresse',anlage:'Anlage',plan:'Plan-Nr.',datum:'Datum',ersteller:'Erstellt von',blattW:'Blatt',steuer:'Steuerstromkreis',steuerK:'Steuerung',steuerl:'Steuerleitung',steuerkreis:'Steuerstromkreise',von:'von',parallel:'weitere Taster parallel',leistung:'Leistungsteil',titelS:'Stromlaufplan – Steuerstromkreise',freiBlatt:'Eigenes Blatt',einlinie:'Einlinienschema',detail:'Detailplan allpolig',zus:'Zusatzgerät',titelD:'Stromlaufplan – allpolige Darstellung',vonQG:'Einspeisung von QG / W0',aderfarben:'Aderfarben',braun:'braun',schwarz:'schwarz',grau:'grau',blau:'blau',gruengelb:'grün-gelb',ohneGr:'ohne Gruppe',zul:'Zuleitung',norm:'Bemessung nach CEI 64-8 · Belastbarkeit CEI-UNEL 35024/1 bzw. 35026 · Spannungsfall CEI-UNEL 35023',hin:'Richtwerte – Herstellerdaten der Schutzgeräte (I²t, Icn) beachten.'},
- it:{titel:'Schema elettrico unifilare',netz:'Rete',vertrag:'Potenza contrattuale',verteiler:'Quadro elettrico',bez:'Sigla',kreis:'Circuito',phase:'Fase',schutz:'Protezione',icn:'Pdi [kA]',fi:'Idn / Tipo',kabel:'Tipo cavo',form:'Formazione',posa:'Posa',laenge:'Lunghezza [m]',p:'P [kW]',ib:'Ib [A]',iz:'Iz [A]',du:'ΔV tot. [%]',status:'Verifica',firma:'Ditta',kunde:'Committente',adresse:'Indirizzo',anlage:'Impianto',plan:'Tav. n.',datum:'Data',ersteller:'Redatto da',blattW:'Foglio',steuer:'Circuito di comando',steuerK:'Comando',steuerl:'Conduttore di comando',steuerkreis:'Circuiti di comando',von:'da',parallel:'altri pulsanti in parallelo',leistung:'Potenza',titelS:'Schema elettrico – circuiti di comando',freiBlatt:'Foglio libero',einlinie:'Schema unifilare',detail:'Schema multifilare',zus:'App. ausiliario',titelD:'Schema elettrico multifilare',vonQG:'Alimentazione da QG / W0',aderfarben:'Colori conduttori',braun:'marrone',schwarz:'nero',grau:'grigio',blau:'blu',gruengelb:'giallo-verde',ohneGr:'senza gruppo',zul:'Linea montante',norm:'Dimensionamento secondo CEI 64-8 · Portate CEI-UNEL 35024/1 / 35026 · Caduta di tensione CEI-UNEL 35023',hin:'Valori indicativi – verificare i dati del costruttore (I²t, Pdi).'}
+ de:{titel:'Stromlaufplan – Einlinienschema',netz:'Netz',vertrag:'Vertragsleistung',verteiler:'Verteiler',bez:'Bezeichnung',kreis:'Stromkreis',phase:'Phase',schutz:'Schutzorgan',icn:'Icn [kA]',fi:'IΔn / FI-Typ',kabel:'Kabeltyp',form:'Adern × mm²',posa:'Verlegeart',laenge:'Länge [m]',p:'P [kW]',ib:'Ib [A]',iz:'Iz [A]',du:'ΔU ges. [%]',status:'Prüfung',firma:'Firma',kunde:'Kunde',adresse:'Adresse',anlage:'Anlage',plan:'Plan-Nr.',datum:'Datum',ersteller:'Erstellt von',blattW:'Blatt',uebergabe:'Übergabepunkt (Netz)',zaehler:'Zähler',netzbetr:'Netzbetreiber – Übergabepunkt',vorsich:'Vorsicherung / Hauptschalter am Zähler',amVert:'am Verteiler',lasttr:'Hauptschalter Verteiler (Lasttrenner)',steuer:'Steuerstromkreis',steuerK:'Steuerung',steuerl:'Steuerleitung',steuerkreis:'Steuerstromkreise',von:'von',parallel:'weitere Taster parallel',leistung:'Leistungsteil',titelS:'Stromlaufplan – Steuerstromkreise',freiBlatt:'Eigenes Blatt',einlinie:'Einlinienschema',detail:'Detailplan allpolig',zus:'Zusatzgerät',titelD:'Stromlaufplan – allpolige Darstellung',vonQG:'Einspeisung von QG / W0',aderfarben:'Aderfarben',braun:'braun',schwarz:'schwarz',grau:'grau',blau:'blau',gruengelb:'grün-gelb',ohneGr:'ohne Gruppe',zul:'Zuleitung',norm:'Bemessung nach CEI 64-8 · Belastbarkeit CEI-UNEL 35024/1 bzw. 35026 · Spannungsfall CEI-UNEL 35023',hin:'Richtwerte – Herstellerdaten der Schutzgeräte (I²t, Icn) beachten.'},
+ it:{titel:'Schema elettrico unifilare',netz:'Rete',vertrag:'Potenza contrattuale',verteiler:'Quadro elettrico',bez:'Sigla',kreis:'Circuito',phase:'Fase',schutz:'Protezione',icn:'Pdi [kA]',fi:'Idn / Tipo',kabel:'Tipo cavo',form:'Formazione',posa:'Posa',laenge:'Lunghezza [m]',p:'P [kW]',ib:'Ib [A]',iz:'Iz [A]',du:'ΔV tot. [%]',status:'Verifica',firma:'Ditta',kunde:'Committente',adresse:'Indirizzo',anlage:'Impianto',plan:'Tav. n.',datum:'Data',ersteller:'Redatto da',blattW:'Foglio',uebergabe:'Punto di consegna (rete)',zaehler:'Contatore',netzbetr:'Distributore – punto di consegna',vorsich:'Interruttore generale a valle del contatore',amVert:'al quadro',lasttr:'Generale quadro (sezionatore)',steuer:'Circuito di comando',steuerK:'Comando',steuerl:'Conduttore di comando',steuerkreis:'Circuiti di comando',von:'da',parallel:'altri pulsanti in parallelo',leistung:'Potenza',titelS:'Schema elettrico – circuiti di comando',freiBlatt:'Foglio libero',einlinie:'Schema unifilare',detail:'Schema multifilare',zus:'App. ausiliario',titelD:'Schema elettrico multifilare',vonQG:'Alimentazione da QG / W0',aderfarben:'Colori conduttori',braun:'marrone',schwarz:'nero',grau:'grigio',blau:'blu',gruengelb:'giallo-verde',ohneGr:'senza gruppo',zul:'Linea montante',norm:'Dimensionamento secondo CEI 64-8 · Portate CEI-UNEL 35024/1 / 35026 · Caduta di tensione CEI-UNEL 35023',hin:'Valori indicativi – verificare i dati del costruttore (I²t, Pdi).'}
 };
 
 /* ================= Hilfen ================= */
@@ -742,7 +742,7 @@ function groupsOf(S,T){
 }
 function detailPages(S){
   const ph=+S.netz.phasen===3?3:1, W=1680, X0=80, XMAX=W-70, T=LBL[S.projekt.sprache==='it'?'it':'de'];
-  const pages=[]; let cur={items:[]}; pages.push(cur); let x=X0;
+  const pages=[]; let cur={items:[]}; pages.push(cur); let x=X0+110;
   const np=()=>{ cur={items:[]}; pages.push(cur); x=X0; };
   for(const G of groupsOf(S,T)){
     if(!G.ks.length) continue;
@@ -763,13 +763,34 @@ function buildDetail(S,R,N,start=2){
   const yB=ph===3?{L1:76,L2:94,L3:112,N:130,PE:148}:{L1:76,N:94,PE:112};
   const yS=ph===3?{L1:292,L2:304,L3:316,N:328}:{L1:292,N:304};
   const lbl=c=>ph===1&&c==='L1'?'L':c;
-  const YT=562, ZY=[448,504];
+  const YT=562, ZY=[448,504], DY=240;
   let term=0; const out=[];
   pages.forEach((pg,pi)=>{
     const blattNr=start+pi; let g='',t='';
-    g+=`<rect x="8" y="8" width="${W-16}" height="${H-16}" stroke-width="1.2"/>`;
+    let gA=`<rect x="8" y="8" width="${W-16}" height="${H-16}" stroke-width="1.2"/>`, tA='';
+    { let g='',t='';
+    // Blatt 2: Einspeisung allpolig – Übergabepunkt, Zähler, Vorsicherung Q0, Zuleitung W0, Verteiler-Hauptschalter QG
+    if(pi===0){
+      const Q=S.haupt, Z=S.zuleitung, z=R.zul, fc=ph===3?['L1','L2','L3','N']:['L1','N'];
+      const ps=fc.map((c,j)=>({x:100+18*j,c,trip:c!=='N'})), pex=100+18*fc.length, x0=ps[0].x-12, x1=pex+12, lx=x1+26;
+      const yM=48, yQ=110, yW=196, yQG=262, yEnd=DY;
+      t+=txt(24,30,`${T.uebergabe}: ${S.netz.system} · ${ph===3?'3/N/PE 400/230 V':'1/N/PE 230 V'} ~ 50 Hz · Ik = ${fmt(S.netz.ik,1)} kA · ${T.vertrag} ${fmt(S.netz.kw,1)} kW`,'tb');
+      ps.forEach(p=>{ g+=wire(p.x,36,p.x,yM,p.c)+wire(p.x,yM+26,p.x,yQ,p.c)+wire(p.x,yQ+50,p.x,S.qg.aktiv?yQG:yEnd+yB[p.c],p.c); if(S.qg.aktiv) g+=wire(p.x,yQG+44,p.x,yEnd+yB[p.c],p.c); g+=jdot(p.x,yEnd+yB[p.c]); });
+      g+=wire(pex,36,pex,yEnd+yB.PE,'PE')+jdot(pex,yEnd+yB.PE);
+      g+=`<rect x="${x0}" y="${yM}" width="${x1-x0}" height="26" fill="#fff" stroke="#111" stroke-width="1.3"/>`; t+=txt((x0+x1)/2,yM+17,'kWh','tb','middle');
+      t+=txt(lx,yM+10,T.zaehler,'tb')+txt(lx,yM+23,T.netzbetr,'ts');
+      g+=poleDev(ps,yQ,!!Q.fi);
+      t+=txt(lx,yQ+12,`${Q.bez} – ${T.vorsich}`,'tb')+txt(lx,yQ+25,`${Q.fi?'FI/LS':'LS'} ${Q.char}${z.In} ${ph===3?'4P':'2P'} · Icn ${fmt(Q.icn,1)} kA`,'ts');
+      if(Q.fi) t+=txt(lx,yQ+38,`IΔn ${mA(Q.idn)} Typ ${Q.fiTyp}`,'ts');
+      g+=`<ellipse cx="${(ps[0].x+pex)/2}" cy="${yW}" rx="${(pex-ps[0].x)/2+9}" ry="5" fill="none" stroke="#111" stroke-width="1"/>`;
+      t+=txt(lx,yW-8,`${Z.bez} – ${T.zul}`,'tb')+txt(lx,yW+5,`${KABEL[Z.kabel].name} ${formation(Z.kabel,ph,z.S,z.np)} mm² · ${fmt(Z.laenge,0)} m · ${Z.posa}`,'ts')+txt(lx,yW+18,`Iz ${fmt(z.Iz)} A · ΔU ${fmt(z.du,2)} % · Ik ${T.amVert} ≈ ${fmt(z.ikV,2)} kA`,'ts');
+      if(S.qg.aktiv){ g+=zusDev(ps,yQG,'lt',pex); t+=txt(lx,yQG+16,`${S.qg.bez} – ${T.lasttr}`,'tb')+txt(lx,yQG+29,`${ph===3?'4P':'2P'} ${S.qg.in} A`,'ts'); }
+      g+=`<rect x="${x0-14}" y="${yQG-12}" width="${W-50-(x0-14)}" height="${yEnd+yB.PE-yQG+26}" fill="none" stroke="#111" stroke-dasharray="7 4" stroke-width="1"/>`;
+      t+=txt(W-56,yQG-18,T.verteiler,'tb','end');
+    }
+    gA+=g; tA+=t; }
     for(const c of busC){ g+=wire(50,yB[c],W-50,yB[c],c,3); t+=txt(22,yB[c]+4,lbl(c),'tb'); }
-    t+=txt(50,56,pi===0?`${T.vonQG} (${T.blattW} 1)`:`← ${T.blattW} ${blattNr-1}`,'ts');
+    if(pi>0) t+=txt(50,56,`← ${T.blattW} ${blattNr-1}`,'ts');
     if(pi<pages.length-1) t+=txt(W-50,56,`${T.blattW} ${blattNr+1} →`,'ts','end');
     const byG=new Map(); pg.items.forEach(it=>{ const a=byG.get(it.G)||[]; a.push(it); byG.set(it.G,a); });
     for(const [G,its] of byG){
@@ -818,12 +839,13 @@ function buildDetail(S,R,N,start=2){
       }
     }
     t+=txt(36,YT+11,'X1','tb');
+    const gBody=g, tBody=t; g=gA; t=tA;
     const lg=ph===3?['L1','L2','L3','N','PE']:['L1','N','PE'];
     if(S.kreise.some(k=>zusList(k).some(z=>ZUS[z].ctl))) lg.push('St');
     lg.forEach((c,i)=>{ const yy=H-140+i*16; g+=wire(24,yy,64,yy,c); t+=txt(72,yy+4,`${c==='St'?T.steuerl:lbl(c)} – ${colName(c,L)}`,'ts'); });
     t+=txt(24,H-150,T.aderfarben,'tb');
     const tb=titleBlock(S,T,W,H,T.titelD,`${T.blattW} ${blattNr}/${N}`); g+=tb.g; t+=tb.t;
-    out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="Arial, Helvetica, sans-serif">${SVGSTYLE}<rect width="${W}" height="${H}" fill="#fff"/><g stroke="#111" stroke-width="1.4" fill="none">${g}</g>${t}</svg>`);
+    out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="Arial, Helvetica, sans-serif">${SVGSTYLE}<rect width="${W}" height="${H}" fill="#fff"/><g stroke="#111" stroke-width="1.4" fill="none">${g}<g transform="translate(0 ${DY})">${gBody}</g></g>${t}<g transform="translate(0 ${DY})">${tBody}</g></svg>`);
   });
   return out;
 }
@@ -1040,8 +1062,8 @@ function renderEditor(){
     <div class="box blue">Änderungen werden laufend in der Erklärung gespeichert. Mit „✓ Fertig“ geht es zurück zum DiCo Manager.</div>`;
   }
   else if(step==='projekt'){
-    syncProj(S); const P=S.projekt, K=allKunden(), sent=sentInfo(P.id);
-    h=`<h2>Projekt</h2><p class="sub">Kundendaten, Anlagenstandort und Angaben für das Schriftfeld. Kunden kommen aus dem DiCo Manager und werden mit ihm abgeglichen.</p>
+    syncProj(S); const P=S.projekt, K=allKunden();
+    h=`<h2>Projekt</h2><p class="sub">Kundendaten, Anlagenstandort und Angaben für das Schriftfeld. Kunden aus früheren Projekten stehen zur Auswahl.</p>
     <h3>Kunde</h3><div class="card"><div class="grid g2">
       <label class="f w2"><span>Kunde aus der Liste übernehmen</span><select id="kSel">${opt([['','– auswählen –'],...K.customers.map(c=>[c.id,`${c.name}${c.city?' – '+c.city:''}`])],K.customers.some(c=>c.id===P.kd.id)?P.kd.id:'')}</select></label>
       ${F('Kunde / Committente','projekt.kd.name',P.kd.name,'text',{w:'w2'})}
@@ -1059,7 +1081,7 @@ function renderEditor(){
       ${F('Datum','projekt.datum',P.datum,'date')}${F('Wohnfläche m² (optional)','projekt.flaeche',P.flaeche,'num')}
       ${F('Sprache Plan','projekt.sprache',P.sprache,'select',{opts:[['de','Deutsch'],['it','Italiano']]})}
     </div></div>
-    <div class="box blue">${sent?`Zuletzt an den DiCo Manager übergeben: <b>${esc(sent)}</b>. `:''}Beim Speichern wird der Plan ${settings.autoSend!==false?'automatisch':'nicht automatisch'} an den DiCo Manager übergeben (Einstellungen). Neue oder geänderte Kundendaten gehen dabei mit.</div>`;
+    `;
   }
   else if(step==='netz'){
     const N=S.netz,Q=S.haupt,Z=S.zuleitung,G=S.qg;
@@ -1149,10 +1171,9 @@ function renderEditor(){
       <button data-act="svg">Einlinienschema als SVG speichern</button>
       <button data-act="svgd">Detailplan als SVG speichern (je Blatt)</button>
       <button class="std-only" data-act="save">Projekt speichern (.slp)</button>
-      <button class="std-only" data-act="dico">An DiCo Manager senden</button>
+      
       <button class="std-only" data-act="open">Projekt öffnen</button>
     </div>
-    ${!EMBED&&sentInfo(S.projekt.id)?`<div class="box blue">Zuletzt an den DiCo Manager übergeben: <b>${esc(sentInfo(S.projekt.id))}</b></div>`:''}
     <div class="box">Ausdruck: Blatt 1 Einlinienschema, danach der allpolige Detailplan (Aderfarben, Klemmleiste X1, Kabel) und das Berechnungsprotokoll.</div>`;
   }
   E.innerHTML=h; refresh();
@@ -1219,7 +1240,7 @@ $('#editor').addEventListener('click',e=>{
   if(b.dataset.del!=null){ S.kreise.splice(+b.dataset.del,1); renderEditor(); return; }
   if(b.dataset.dup!=null){ const i=+b.dataset.dup, c=clone(S.kreise[i]); c.id=uid(); c.bez='F'+(S.kreise.length+1); S.kreise.splice(i+1,0,c); renderEditor(); return; }
   if(b.dataset.mv){ const [i,d]=b.dataset.mv.split(':').map(Number), j=i+d; if(j<0||j>=S.kreise.length) return; [S.kreise[i],S.kreise[j]]=[S.kreise[j],S.kreise[i]]; renderEditor(); return; }
-  if(b.dataset.act==='print') doPrint(); if(b.dataset.act==='svg') saveSVG(); if(b.dataset.act==='svgd') saveDetailSVG(); if(b.dataset.act==='save') saveProject(false); if(b.dataset.act==='open') openProject(); if(b.dataset.act==='dico') sendToDico(false);
+  if(b.dataset.act==='print') doPrint(); if(b.dataset.act==='svg') saveSVG(); if(b.dataset.act==='svgd') saveDetailSVG(); if(b.dataset.act==='save') saveProject(false); if(b.dataset.act==='open') openProject();
 });
 $('#editor').addEventListener('change',e=>{ if(e.target.id!=='kSel'||!e.target.value) return; const K=allKunden(), c=K.customers.find(x=>x.id===e.target.value); if(!c) return;
   const P=state.projekt; P.kd={...emptyKd(),...c}; delete P.kd._pend; delete P.kd._local; delete P.kd.notes;
@@ -1282,42 +1303,25 @@ const DEMO_KUNDEN={customers:[
   {id:'demo3',name:'Rossi Maria',street:'Via Roma 3',zip:'39012',city:'Meran',prov:'BZ',tax:'',phone:'',email:'',notes:''}],
  objects:[{id:'do1',customerId:'demo1',label:'Wohnung 2. OG',comune:'Bozen',prov:'BZ',street:'Hauptstraße',nr:'12'},{id:'do2',customerId:'demo2',label:'Werkstatt',comune:'Brixen',prov:'BZ',street:'Industriezone',nr:'5'},{id:'do3',customerId:'demo3',label:'Appartamento',comune:'Meran',prov:'BZ',street:'Via Roma',nr:'3'}]};
 let dico={customers:[],objects:[],ok:false,demo:false};
-async function xDir(sub){
-  let d=settings.austausch; if(!d) d=await TAU.path.join(await TAU.path.documentDir(),'Tappeiner Apps');
-  if(sub) d=await TAU.path.join(d,sub); try{ await TAU.fs.mkdir(d,{recursive:true}); }catch(e){} return d;
-}
+// Kundenliste der eigenständigen App: Kunden aus gespeicherten Projekten (kein Austausch mit anderen Apps)
 async function loadKunden(){
-  if(TAU&&TAU.fs){ try{ const j=JSON.parse(await TAU.fs.readTextFile(await TAU.path.join(await xDir(),'kunden.json'))); dico={customers:j.customers||[],objects:j.objects||[],ok:true,at:j.exported||''}; }catch(e){ dico={customers:[],objects:[],ok:false}; } }
-  else { let j=null; try{ j=JSON.parse(localStorage.getItem('slp-demo-dico')||'null'); }catch(e){} dico={...clone(j||DEMO_KUNDEN),ok:true,demo:true}; }
-  // lokal angelegte Kunden, die der DiCo Manager schon übernommen hat, aus der Warteliste entfernen
-  if(dico.ok&&settings.localKunden){ const n=settings.localKunden.length; settings.localKunden=settings.localKunden.filter(l=>!dico.customers.some(c=>c.id===l.c.id&&!kdDiff(c,l.c))); if(n!==settings.localKunden.length) saveSettings(); }
+  const loc=settings.localKunden||[];
+  if(!TAU&&!loc.length) dico={...clone(DEMO_KUNDEN),ok:true,demo:true};
+  else dico={customers:loc.map(l=>l.c),objects:loc.flatMap(l=>l.o||[]),ok:true,demo:false};
   return dico;
 }
-function allKunden(){
-  const loc=(settings.localKunden||[]);
-  const cs=dico.customers.map(c=>{ const l=loc.find(x=>x.c.id===c.id); return l?{...c,...l.c,_pend:1}:c; });
-  loc.forEach(l=>{ if(!cs.some(c=>c.id===l.c.id)) cs.push({...l.c,_pend:1,_local:1}); });
-  const os=dico.objects.slice(); loc.forEach(l=>(l.o||[]).forEach(o=>{ const i=os.findIndex(x=>x.id===o.id); if(i>=0) os[i]={...os[i],...o}; else os.push(o); }));
-  return {customers:cs.sort((a,b)=>a.name.localeCompare(b.name)),objects:os};
-}
+function allKunden(){ return {customers:dico.customers.slice().sort((a,b)=>a.name.localeCompare(b.name)),objects:dico.objects.slice()}; }
 const KDF=['name','street','zip','city','prov','phone','email','tax'], OBF=['label','street','nr','comune','prov'];
-const kdDiff=(a,b)=>KDF.some(f=>(a[f]||'')!==(b[f]||''));
-const obDiff=(a,b)=>OBF.some(f=>(a[f]||'')!==(b[f]||''));
-// neuen oder geänderten Kunden an den DiCo Manager übergeben
-async function syncKunde(){
-  const P=state.projekt; if(!P.kd||!P.kd.name) return false;
+// Kunden des Projekts in der eigenen Kundenliste merken
+function rememberKunde(){
+  const P=state.projekt; if(EMBED||!P.kd||!P.kd.name) return;
   if(!P.kd.id) P.kd.id=uid();
   const hasObj=P.obj&&(P.obj.label||P.obj.street); if(hasObj){ if(!P.obj.id) P.obj.id=uid(); P.obj.customerId=P.kd.id; }
-  const ex=dico.customers.find(c=>c.id===P.kd.id), exO=hasObj?dico.objects.find(o=>o.id===P.obj.id):null;
-  if(ex&&!kdDiff(ex,P.kd)&&(!hasObj||(exO&&!obDiff(exO,P.obj)))) return false;
-  const c={...(ex||{notes:''}),...P.kd}, objs=hasObj?[{...(exO||{scala:'',piano:'',interno:'',owner:P.kd.name,usage:'civ',kataster:''}),...P.obj}]:[];
-  settings.localKunden=(settings.localKunden||[]).filter(l=>l.c.id!==c.id).concat([{c,o:objs}]); saveSettings();
-  const pkg={format:'tappeiner-kunde/1',source:'Stromlaufplan',ts:Date.now(),neu:!ex,customer:c,objects:objs};
-  if(TAU&&TAU.fs){ await TAU.fs.writeTextFile(await TAU.path.join(await xDir('kunden-neu'),c.id+'.json'),JSON.stringify(pkg,null,1)); }
-  else { const d=clone(dico.demo?{customers:dico.customers,objects:dico.objects}:DEMO_KUNDEN); const i=d.customers.findIndex(x=>x.id===c.id); if(i>=0) d.customers[i]=c; else d.customers.push(c); objs.forEach(o=>{ const j=d.objects.findIndex(x=>x.id===o.id); if(j>=0) d.objects[j]=o; else d.objects.push(o); }); try{ localStorage.setItem('slp-demo-dico',JSON.stringify(d)); }catch(e){} }
-  return true;
+  const L=(settings.localKunden||[]).filter(l=>l.c.id!==P.kd.id), old=(settings.localKunden||[]).find(l=>l.c.id===P.kd.id);
+  const objs=(old?.o||[]).filter(o=>!hasObj||o.id!==P.obj.id); if(hasObj) objs.push({...P.obj});
+  L.push({c:{...P.kd},o:objs}); settings.localKunden=L; saveSettings();
 }
-/* ---- Plan für den DiCo Manager (dessen Schaltschema-Format) ---- */
+/* ---- Plan im Format des DiCo-Schaltschemas (für den eingebauten Editor im DiCo Manager) ---- */
 function dicoBoards(S,R){
   const ph=+S.netz.phasen===3?3:1, Z=S.zuleitung, z=R.zul, T=LBL.de, x=s=>String(s).replace(/×/g,'x');
   const groups=groupsOf(S,T).filter(G=>G.ks.length).map(G=>{ const g=G.g, fi=g.typ==='FI'||g.typ==='FI/LS';
@@ -1325,23 +1329,6 @@ function dicoBoards(S,R){
       circuits:G.ks.map(k=>{ const r=R.kreise[k.id], p3=+k.phasen===3; return {id:k.id,name:`${k.bez} ${k.name}`,dev:k.geraet==='FI/LS'?'RCBO':'LS',ch:k.char,In:String(r.In),poles:p3?'4':(k.geraet==='FI/LS'?'2':'1'),idn:String(Math.round((+k.idn||.03)*1000)),rtype:k.fiTyp||'A',cable:`${KABEL[k.kabel].short} ${x(formation(k.kabel,+k.phasen,r.S,r.np))}`,len:String(k.laenge)}; })};
   });
   return [{id:'slp-'+S.projekt.id,name:'Hauptverteiler',net:`${S.netz.system} ${ph===3?'400 V 3~':'230 V 1~'}`,kw:String(S.netz.kw),feed:`${KABEL[Z.kabel].short} ${x(formation(Z.kabel,ph,z.S,z.np))}`,main:S.qg.aktiv?`Lasttrennschalter ${ph===3?'4P':'2P'} ${S.qg.in} A`:`${S.haupt.char}${z.In}`,spd:S.kreise.some(k=>zusList(k).includes('spd')),groups}];
-}
-function planDesc(S){ const n=S.gruppen.filter(g=>g.typ!=='keiner'&&S.kreise.some(k=>k.gruppe===g.id)).length; return `Stromlaufplan ${S.projekt.planNr}: Verteiler mit ${n} FI-Gruppe${n===1?'':'n'}, ${S.kreise.length} Stromkreise, ${+S.netz.phasen===3?'3-phasig 400 V':'1-phasig 230 V'}, ${fmt(S.netz.kw,1)} kW`; }
-function sentInfo(id){ try{ return (JSON.parse(localStorage.getItem('slp-sent')||'{}'))[id]||''; }catch(e){ return ''; } }
-async function sendToDico(silent){
-  try{
-    syncProj(state); await loadKunden(); const kNeu=await syncKunde();
-    const S=state, R=calc(S), sl=sheetList(S,R);
-    const pkg={format:'slp-dico/1',id:S.projekt.id,version:Date.now(),app:'Stromlaufplan',planNr:S.projekt.planNr,datum:S.projekt.datum,
-      kunde:S.projekt.kd&&S.projekt.kd.name?S.projekt.kd:null,objekt:S.projekt.obj&&S.projekt.obj.id?S.projekt.obj:null,kundeName:S.projekt.kunde,anlage:S.projekt.anlage,
-      beschreibung:planDesc(S),boards:dicoBoards(S,R),sheets:sl.map(s=>({title:s.name,svg:s.svg})),pruefung:{fehler:R.err,hinweise:R.warn}};
-    if(TAU&&TAU.fs) await TAU.fs.writeTextFile(await TAU.path.join(await xDir('stromlaufplaene'),S.projekt.id+'.json'),JSON.stringify(pkg));
-    else { const m=JSON.parse(localStorage.getItem('slp-demo-sent')||'{}'); m[S.projekt.id]={...pkg,sheets:pkg.sheets.length}; localStorage.setItem('slp-demo-sent',JSON.stringify(m)); }
-    const si=JSON.parse(localStorage.getItem('slp-sent')||'{}'); si[S.projekt.id]=new Date().toLocaleString('de-DE'); localStorage.setItem('slp-sent',JSON.stringify(si));
-    if(!silent||kNeu) toast(`An DiCo Manager übergeben${kNeu?' (inkl. Kundendaten)':''}${R.err?` – Achtung: ${R.err} Fehler im Plan`:''}${TAU?'':' – Vorschau: simuliert'}`);
-    if(step==='plan') renderEditor();
-    return true;
-  }catch(e){ toast('Übergabe an DiCo fehlgeschlagen: '+e,'err'); return false; }
 }
 
 /* ---- Rückfrage bei ungespeicherten Änderungen ---- */
@@ -1380,9 +1367,9 @@ function npRender(){
   }
   if(n.page==='kunde'){
     const objs=K.objects.filter(o=>o.customerId===n.selC);
-    body=`<p class="sub">${n.mode==='assist'?'Schritt 1 von 4 – danach geht es mit dem Assistenten weiter.':'Kundendaten für das Schriftfeld und den DiCo Manager.'}</p>
+    body=`<p class="sub">${n.mode==='assist'?'Schritt 1 von 4 – danach geht es mit dem Assistenten weiter.':'Kundendaten für das Schriftfeld.'}</p>
     <div class="grid g2">
-      <label class="f w2"><span>Bestehender Kunde ${dico.demo?'(Vorschau: Beispielkunden)':dico.ok?'(aus dem DiCo Manager)':''}</span><select data-npsel="c">${opt([['','Neuer Kunde …'],...K.customers.map(c=>[c.id,`${c.name}${c.city?' – '+c.city:''}${c._pend?' (wird an DiCo übergeben)':''}`])],n.selC)}</select></label>
+      <label class="f w2"><span>Bestehender Kunde ${dico.demo?'(Vorschau: Beispielkunden)':'(aus früheren Projekten)'}</span><select data-npsel="c">${opt([['','Neuer Kunde …'],...K.customers.map(c=>[c.id,`${c.name}${c.city?' – '+c.city:''}`])],n.selC)}</select></label>
       ${ip('kd.name','Kunde / Committente',kd.name,{w:'w2',ph:'Vor- und Nachname oder Firma'})}
       ${ip('kd.street','Straße und Hausnummer',kd.street)}${ip('kd.phone','Telefon (optional)',kd.phone)}
       ${ip('kd.zip','PLZ',kd.zip)}${ip('kd.city','Ort',kd.city)}
@@ -1396,8 +1383,8 @@ function npRender(){
       <label class="f chk w2"><input type="checkbox" data-npact="same"><span>Adresse wie Kunde übernehmen</span></label>
     </div>
     <div class="grid g2" style="margin-top:10px">${ip('anlage','Anlage / Bezeichnung im Plan',n.anlage||ob.label,{ph:'z. B. Wohnung 2. OG'})}<label class="f"><span>Plan-Nr. (automatisch)</span><input data-np="planNr" value="${esc(n.planNr)}"></label></div>
-    ${n.dup?`<div class="box">Im DiCo Manager gibt es schon <b>${esc(n.dup.name)}</b>${n.dup.city?' in '+esc(n.dup.city):''}. <button data-npact="usedup">Vorhandenen verwenden</button> <button data-npact="okdup">Trotzdem neu anlegen</button></div>`:''}
-    <div class="box blue">Firma und Ersteller: <b>${esc([settings.firma,settings.ersteller].filter(Boolean).join(' – ')||'noch nicht eingetragen')}</b> (in den Einstellungen) · Datum: heute${TAU&&!dico.ok?`<br>Keine Kundenliste vom DiCo Manager gefunden. Neue Kunden werden trotzdem an den DiCo Manager übergeben.`:''}</div>`;
+    ${n.dup?`<div class="box">In deiner Kundenliste gibt es schon <b>${esc(n.dup.name)}</b>${n.dup.city?' in '+esc(n.dup.city):''}. <button data-npact="usedup">Vorhandenen verwenden</button> <button data-npact="okdup">Trotzdem neu anlegen</button></div>`:''}
+    <div class="box blue">Firma und Ersteller: <b>${esc([settings.firma,settings.ersteller].filter(Boolean).join(' – ')||'noch nicht eingetragen')}</b> (in den Einstellungen) · Datum: heute</div>`;
   }
   $('#modalRoot').innerHTML=`<div class="modal-bg"><div class="modal"><h2>Neues Projekt${n.page==='kunde'?' – Kundendaten':''}</h2>${body}
     <div class="mfoot"><button data-npact="close">Abbrechen</button><span class="sp"></span>${n.page==='kunde'?'<button data-npact="back">Zurück</button><button data-npact="skip">Überspringen</button>':''}<button class="pri" data-npact="next">${n.page==='kunde'&&n.mode!=='assist'?'Projekt anlegen':'Weiter'}</button></div></div></div>`;
@@ -1447,7 +1434,7 @@ async function saveProject(as=false){
   if(TAU&&TAU.dialog&&TAU.fs){ try{ let p=curPath; if(as||!p){ p=await TAU.dialog.save({defaultPath:await desk(fname('.slp')),filters:[FILT['.slp']]}); if(!p) return false; if(!/\.slp$/i.test(p)) p+='.slp'; }
       await TAU.fs.writeTextFile(p,txt); curPath=p; markSaved(); toast('Gespeichert: '+p.split(/[\\/]/).pop()); }catch(e){ toast('Speichern fehlgeschlagen: '+e,'err'); return false; } }
   else { if(!(await saveFile(fname('.slp'),txt,'application/json'))) return false; markSaved(); }
-  if(settings.autoSend!==false) sendToDico(true);
+  rememberKunde();
   return true;
 }
 function loadProject(t,path){ try{ const s=JSON.parse(t); if(!s.kreise||!s.netz) throw 0; state=s; syncProj(state); startFresh(); curPath=path||''; markSaved(); step='projekt'; renderEditor(); toast('Projekt geöffnet'); }catch(err){ toast('Datei konnte nicht gelesen werden.','err'); } }
@@ -1531,10 +1518,7 @@ function settingsDlg(){
     </div>
     <h3 style="font-size:14px;margin:16px 0 6px">Firma (für das Schriftfeld neuer Projekte)</h3>
     <div class="grid g2"><label class="f"><span>Firma</span><input data-sets="firma" value="${esc(settings.firma||'')}"></label><label class="f"><span>Erstellt von</span><input data-sets="ersteller" value="${esc(settings.ersteller||'')}"></label></div>
-    <h3 style="font-size:14px;margin:16px 0 6px">DiCo Manager</h3>
-    <div class="grid g2"><label class="f w2"><span>Austauschordner (leer = Dokumente\Tappeiner Apps)</span><span style="display:flex;gap:6px"><input data-sets="austausch" id="xPath" value="${esc(settings.austausch||'')}" placeholder="Dokumente\Tappeiner Apps">${TAU?'<button data-w="pickx" type="button">Ordner wählen</button>':''}</span></label>
-    <label class="f chk w2"><input type="checkbox" data-setc="autoSend"${settings.autoSend!==false?' checked':''}><span>Plan beim Speichern automatisch an den DiCo Manager übergeben</span></label></div>
-    <p class="sub" style="margin:6px 0 0">Kundenliste: ${dico.ok?`${dico.customers.length} Kunden${dico.demo?' (Vorschau: Beispielkunden)':' aus dem DiCo Manager'}`:'nicht gefunden – im DiCo Manager ab Version 1.1 wird sie automatisch bereitgestellt'}${(settings.localKunden||[]).length?` · ${settings.localKunden.length} wartet/warten auf Übernahme durch DiCo`:''}</p>
+    <p class="sub" style="margin:8px 0 0">Kundenliste: ${(settings.localKunden||[]).length} Kunden aus gespeicherten Projekten ${(settings.localKunden||[]).length?'<button type="button" data-w="kclear">Liste leeren</button>':''}</p>
     <h3 style="font-size:14px;margin:16px 0 6px">Aderfarben</h3>
     <div class="toolbar" style="margin:0 0 8px"><select id="colPreset" style="width:auto"><option value="">Vorlage wählen …</option>${opt(Object.entries(FARB_VORL).map(([k,v])=>[k,v.n]),'')}</select></div>
     <div class="grid g2" id="colGrid">${['L1','L2','L3','N','PE','St'].map(c=>{ const v=(settings.colors||DEF_COL)[c]; return `<label class="f"><span>${c==='St'?'Steuerleitung':c}</span><span style="display:flex;gap:6px;align-items:center"><select data-col="${c}" style="flex:1">${opt([...FARBEN.map(f=>[f[0],f[1]]),...(FARBEN.some(f=>f[0]===v)?[]:[[v,'eigene: '+v]])],v)}</select><input type="color" data-colpick="${c}" value="${v==='gy'?'#2e8b2e':v}" style="width:38px;padding:1px;height:30px"></span></label>`; }).join('')}</div>
@@ -1554,6 +1538,7 @@ $('#modalRoot').addEventListener('input',e=>{ const el=e.target, a=AS.a;
 $('#modalRoot').addEventListener('change',e=>{ const k=e.target.dataset.a; if((AS.step===0&&['kw','phasen','objekt','branche'].includes(k))||k==='fils') setTimeout(wizard,0); });
 $('#modalRoot').addEventListener('click',e=>{ const w=e.target.dataset.w; if(!w) return;
   if(w==='close') $('#modalRoot').innerHTML='';
+  if(w==='kclear'){ settings.localKunden=[]; saveSettings(); e.target.replaceWith(document.createTextNode('– geleert')); }
   if(w==='pickx'){ (async()=>{ try{ const d=await TAU.dialog.open({directory:true,defaultPath:settings.austausch||await TAU.path.documentDir()}); if(d) $('#xPath').value=d; }catch(err){} })(); }
   if(w==='kwset'){ AS.a.kw=+e.target.dataset.kw; const ms=$('#mSum'); if(ms) ms.innerHTML=mSum(AS.a); }
   if(w==='sset'){ settings.colors={...(settings.colors||DEF_COL)}; document.querySelectorAll('[data-col]').forEach(el=>{ settings.colors[el.dataset.col]=el.value; }); document.querySelectorAll('[data-set]').forEach(el=>{ const k=el.dataset.set; settings[k]=el.tagName==='SELECT'?el.value:Math.max(0,+el.value||0); }); document.querySelectorAll('[data-sets]').forEach(el=>{ settings[el.dataset.sets]=el.value.trim(); }); document.querySelectorAll('[data-setc]').forEach(el=>{ settings[el.dataset.setc]=el.checked; }); loadKunden(); if(settings.maxKW<3) settings.maxKW=3; saveSettings(); $('#modalRoot').innerHTML=''; renderEditor(); }
