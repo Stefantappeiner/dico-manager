@@ -462,7 +462,9 @@ async function act(name,ds,ev,el){
   case 'quickSave':await quickSave();break;
   /* Material */
   case 'matAdd':d.materials.push({name:'',maker:'',type:'',qty:'',mark:''});saveLater('decls',d);render();break;
-  case 'matDel':d.materials.splice(+ds.i,1);saveLater('decls',d);render();break;
+  case 'matProj':await matAusProjekt();break;
+   case 'matProjOk':{if(!MATP)break;let n=0;document.querySelectorAll('.mpChk:checked').forEach(c=>{const r=MATP[+c.dataset.i];if(r){d.materials.push({name:r.name,maker:r.maker,type:r.type,qty:r.qty,mark:r.mark});n++}});MATP=null;saveLater('decls',d);closeModal();render();toast(n+' Zeile(n) übernommen');break}
+   case 'matDel':d.materials.splice(+ds.i,1);saveLater('decls',d);render();break;
   case 'matPreset':{(MAT_PRESET[ds.g]||[]).forEach(([name,maker,type,mark])=>d.materials.push({name,maker,type,qty:'',mark}));saveLater('decls',d);render();break}
   /* Messprotokoll */
   case 'mrowAdd':d.mess.elec.rows.push({circ:'',dev:'',mm2:'',cont:'',riso:'',idn:'',trip:'',zs:'',note:''});saveLater('decls',d);render();break;
@@ -676,7 +678,7 @@ function tErkl(d){
 
 function tMat(d){
   return `<div class="card"><div class="row"><h3 style="margin:0">Bericht über die verwendeten Materialien</h3><div class="spacer"></div>
-   ${Object.keys(MAT_PRESET).map(g=>`<button class="btn sm" data-act="matPreset" data-g="${g}">+ Vorlage ${GEW[g].s}</button>`).join('')}</div>
+   ${d.projekt&&kernOn()?`<button class="btn sm pri" data-act="matProj">📋 Aus Projekt ${esc(d.projekt)} füllen</button>`:''}${Object.keys(MAT_PRESET).map(g=>`<button class="btn sm" data-act="matPreset" data-g="${g}">+ Vorlage ${GEW[g].s}</button>`).join('')}</div>
    <p class="hint">Relazione con tipologie dei materiali utilizzati – wird als Anlage gedruckt.</p>
    ${d.materials.length?`<table class="t"><thead><tr><th>#</th><th>Material / Komponente</th><th>Hersteller</th><th>Typ / Artikel</th><th>Menge</th><th>Kennzeichnung / Norm</th><th></th></tr></thead><tbody>
    ${d.materials.map((m,i)=>`<tr><td>${i+1}</td><td>${cell(`materials.${i}.name`,d)}</td><td>${cell(`materials.${i}.maker`,d)}</td><td>${cell(`materials.${i}.type`,d)}</td><td>${cell(`materials.${i}.qty`,d,{w:70})}</td><td>${cell(`materials.${i}.mark`,d)}</td><td><button class="btn sm del" data-act="matDel" data-i="${i}">✕</button></td></tr>`).join('')}
@@ -1381,6 +1383,30 @@ async function kernSyncDInner(manuell){
   if(S.view!=='editor')render();return true}
  catch(e){k.fehler=String(e&&e.message||e);saveLater('settings',S.company,10);if(manuell)alert('Datenkern-Abgleich fehlgeschlagen:\n'+k.fehler);return false}
  finally{KBUSY=false}}
+/* Materialliste aus dem Projekt füllen (Artikelstamm aus der App-Zentrale) */
+let MATP=null;
+const ART_GEW={elektro:['a','b'],pv:['a'],industrie:['a','b'],heizung:['c','e'],sanitaer:['d']};
+const mQty=v=>String(Math.round((+v||0)*100)/100).replace('.',',');
+async function matAusProjekt(){const d=cur();if(!d||!d.projekt||!kernOn())return;
+ let P=null,A=[];try{const pf=await kRd('projekte.json');P=((pf&&pf.eintraege)||[]).find(x=>x.id===d.projekt);const af=await kRd('artikel.json');A=(af&&af.eintraege)||[]}catch(e){}
+ if(!P){toast('Projekt '+d.projekt+' nicht im Datenkern gefunden');return}
+ const art=id=>{let a=A.find(x=>x.id===id),g=0;while(a&&a.geloescht&&a.ersetzt&&g++<9)a=A.find(x=>x.id===a.ersetzt);return a&&!a.geloescht?a:null};
+ const gw=d.gewerke||[],schon=new Set(d.materials.map(m=>kNorm(m.name)+'|'+kNorm(m.type))),rows=[];
+ const bau=(P.artikelBaustelle||[]).length>0,L=bau?P.artikelBaustelle:(P.artikelPlan||[]);
+ L.forEach(x=>{const a=x.art?art(x.art):null,ge=a?(ART_GEW[a.g]||[]):[],passt=ge.some(k=>gw.includes(k));
+  const r={name:a?((a.n||{}).de||x.n):x.n,maker:a?a.hersteller||'':'',type:a?a.typ||'':'',qty:`${mQty(x.menge)} ${x.e||''}`.trim(),mark:a?a.norm||'':''};
+  r.hint=!a?'kein Stamm-Artikel':a.dico===false?'Kleinmaterial':!passt?'anderes Gewerk':a.normVorgabe?'Norm ist Vorgabe – bitte prüfen':'';r.on=!!a&&a.dico!==false&&passt;rows.push(r)});
+ if(P.hydraulik&&(P.hydraulik.material||[]).length&&gw.some(k=>['c','d','e'].includes(k)))P.hydraulik.material.forEach(m=>{const a=m.art?art(m.art):null;
+  rows.push({name:[m.name,m.dim].filter(Boolean).join(' '),maker:a?a.hersteller||'':'',type:a?a.typ||'':String(m.typ||'').replace(/\s*\[[^\]]+\]\s*$/,''),qty:`${m.menge} ${m.einheit||''}`.trim(),mark:a?a.norm||'':'',on:!a||a.dico!==false,hint:'aus dem Hydraulikschema',hs:1})});
+ rows.forEach(r=>{if(schon.has(kNorm(r.name)+'|'+kNorm(r.type))){r.on=false;r.hint='schon in der Liste'}});
+ if(!rows.length){toast('Im Projekt ist noch kein Material erfasst');return}
+ MATP=rows;
+ openModal(`<h2 style="margin-top:0">📋 Materialliste aus Projekt ${esc(P.id)}</h2>
+  <p class="hint">Quelle: ${bau?'<b>auf die Baustelle gebuchtes Material</b> (Lager)':'<b>Positionen aus dem Angebot</b> (noch nichts auf die Baustelle gebucht)'}${rows.some(r=>r.hs)?' + Materialliste aus dem Hydraulikschema':''}. Hersteller, Typ und Norm kommen aus dem Artikelstamm (App-Zentrale). Angehakte Zeilen werden angehängt, bestehende bleiben.</p>
+  <table class="t"><thead><tr><th></th><th>Material</th><th>Hersteller</th><th>Typ</th><th>Menge</th><th>Kennzeichnung / Norm</th><th></th></tr></thead><tbody>
+  ${rows.map((r,i)=>`<tr><td><input type="checkbox" class="mpChk" data-i="${i}" ${r.on?'checked':''}></td><td>${esc(r.name)}</td><td>${esc(r.maker)}</td><td>${esc(r.type)}</td><td>${esc(r.qty)}</td><td>${esc(r.mark)}</td><td class="hint">${esc(r.hint||'')}</td></tr>`).join('')}</tbody></table>
+  <div class="row" style="margin-top:12px"><div class="spacer"></div><button class="btn" onclick="closeModal()">Abbrechen</button><button class="btn pri" data-act="matProjOk">Übernehmen</button></div>`)}
+
 /* Anlagenstandorte: Datenkern (standorte.json) ↔ DiCo-Objekte */
 const O_F=['label','street','nr','scala','piano','interno','comune','prov','kataster','owner'];
 const firmaZD=()=>kernOn()&&!!KC().firmaKern;
