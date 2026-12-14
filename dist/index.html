@@ -1314,7 +1314,9 @@ function fToCo(o){F_MAP.forEach(([a,b])=>{if(b in o)S.company[a]=o[b]||''})}
 /* Gewerke Angebots-Assistent → D.M. 37/08 */
 const POS_GEW=p=>{const r=p.ref||'';if(/^PE03$/.test(r))return ['b'];if(r==='PH02')return ['c','e'];if(/^(PA|PW|PB)/.test(r)||r==='PI01')return [];
  return ({elektro:['a'],pv:['a'],industrie:['a'],heizung:['c'],sanitaer:['d']})[p.g]||[]};
-const projGew=P=>[...new Set((P.positionen||[]).flatMap(POS_GEW))].sort();
+const projGew=P=>[...new Set([...(P.positionen||[]).flatMap(POS_GEW),...(P.hydraulik&&P.hydraulik.gas?['e']:[])])].sort();
+const gasTypOf=g=>!g?'':g.art==='gpl'?(g.supply==='tank'?'gpl_fix':'gpl_mob'):'metano';
+const gasText=g=>g?`Gasanlage: ${g.art==='gpl'?'Flüssiggas (GPL)':'Erdgas'}, ${String(g.kw).replace('.',',')} kW gesamt (${g.norm})${(g.geraete||[]).length?' – '+g.geraete.map(x=>`${x.name} ${String(x.kw).replace('.',',')} kW${x.raum?' ('+x.raum+')':''}`).join(', '):''}`:'';
 
 async function kernSyncD(manuell){
  if(!kernOn()){if(manuell)toast(KF()?'Datenkern ist nicht verbunden':'Der Datenkern geht nur in der Windows-App');return false}
@@ -1478,6 +1480,9 @@ function pfSel(id){const P=KD.projekte.find(x=>x.id===id);if(!P)return;const gw=
  <label class="chk"><input type="checkbox" id="pfMh" ${(S.company.pfDef||{}).mh?'checked':''}> Druckprobe Heizung (${Math.max(1,nH)} Heizkreis${nH>1?'e':''})</label><br>
  <label class="chk"><input type="checkbox" id="pfMs" ${(S.company.pfDef||{}).ms?'checked':''}> Druckprobe Trinkwasserleitung</label><br>
  <label class="chk"><input type="checkbox" id="pfMg" ${(S.company.pfDef||{}).mg?'checked':''}> Dichtheitsprüfung Gasleitung</label>
+ ${P.hydraulik?`<h3>Aus dem Hydraulikschema</h3><div class="hint">📐 ${esc(P.hydraulik.datei||'')}${P.hydraulik.rev?' · Rev. '+P.hydraulik.rev:''} · ${fmtD((P.hydraulik.datum||'').slice(0,10))}</div>
+  <label class="chk"><input type="checkbox" id="pfHs"> Hydraulikschema als Anlage „Schema/Plan“ vermerken (Heizung/Sanitär/Gas)</label><br>
+  ${P.hydraulik.gas?`<label class="chk"><input type="checkbox" id="pfGas" checked> Gasdaten übernehmen: ${esc(gasText(P.hydraulik.gas))}</label>`:''}`:''}
  <p class="hint">Es entstehen nur <b>Entwürfe</b>. Abschließen machst du selbst. Die Häkchen von „Übernehmen“ werden für das nächste Mal gemerkt.</p>
  <div class="row"><button class="btn" data-act="pfBack">← zurück</button><div class="spacer"></div><button class="btn" data-act="closeModal">Abbrechen</button><button class="btn pri" data-act="pfMake">Entwurf erstellen</button></div>`);
  pfGroups();document.querySelectorAll('.pfG').forEach(x=>x.addEventListener('change',pfGroups));const sc=$('#pfSch');if(sc)sc.addEventListener('change',()=>{const me=$('#pfMe');if(me&&!sc.checked)me.checked=false})}
@@ -1503,6 +1508,8 @@ async function pfMake(){const {P,b,sv}=PF;const gs=pfGewSel();if(!gs.length){toa
   if(ms&&grp.includes('d'))pr.push({sect:'Trinkwasserleitung kalt/warm',medium:'Wasser',ptest:'',dur:'',p0:'',p1:'',maxDrop:''});
   if(mg&&grp.includes('e'))pr.push({sect:'Gasleitung',medium:'Luft',ptest:'',dur:'',p0:'',p1:'',maxDrop:''});
   if(pr.length){d.mess.press.rows=pr;d.mess.press.on=true}
+  const H=P.hydraulik;if(H&&$('#pfHs')&&$('#pfHs').checked&&grp.some(g=>['c','d','e'].includes(g))){d.alleg.schema=true;d.allegRef=d.allegRef||{};d.allegRef.schema=`Hydraulikschema ${H.datei||''}${H.rev?' Rev. '+H.rev:''} (Projekt ${P.id})`.trim()}
+  if(H&&H.gas&&grp.includes('e')&&$('#pfGas')&&$('#pfGas').checked){d.gasType=gasTypOf(H.gas);d.desc=[d.desc,gasText(H.gas)].filter(Boolean).join('. ').slice(0,900);if(H.gas.kw>35&&!/11528/.test(d.norms))d.norms=[d.norms,'UNI 11528'].filter(Boolean).join('; ')}
   S.decls.push(d);await DB.put('decls',d);made.push(d)}
  kLog(`Aus Projekt ${P.id}: ${made.map(d=>d.nr).join(', ')} erstellt.`);saveLater('settings',S.company,10);closeModal();
  try{await kDicoProjekte()}catch(e){}
