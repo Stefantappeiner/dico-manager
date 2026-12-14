@@ -158,11 +158,19 @@ body.upd #main{padding-top:62px}
 .doc .annex .at{font-weight:700;font-size:11pt}
 .doc .annex .as{font-size:8.3pt;color:#444}
 #print{display:none}
+#slpOverlay{position:fixed;inset:0;z-index:60;background:#fff}
+#slpOverlay iframe{width:100%;height:100%;border:0;display:block}
+.slp-empty{text-align:center;padding:34px 20px}
+.slp-prev{overflow:auto;border:1px solid #e2e6ec;border-radius:6px;background:#fff}
+.slp-prev svg{width:100%;height:auto;display:block}
+.preview .page.land{width:297mm;min-height:210mm;padding:8mm}
 @media print{
   @page{size:A4;margin:11mm 12mm}
   html,body{background:#fff;height:auto}
   #app,#modal,#toast{display:none!important}
   #print{display:block}
+  @page land{size:A4 landscape;margin:7mm}
+  #print .page.land{page:land;padding:0}
   #print .page{page-break-after:always;break-after:page}
   #print .page:last-child{page-break-after:auto;break-after:auto}
   .doc table.dt tr{break-inside:avoid}
@@ -288,7 +296,7 @@ const custById=id=>S.customers.find(c=>c.id===id);
 const objById=id=>S.objects.find(o=>o.id===id);
 
 function defaultCompany(){return {id:'company',name:'',owner:'',resp:'',street:'',zip:'',city:'',prov:'BZ',phone:'',email:'',pec:'',vat:'',
-  regImp:true,cciaaCity:'Bozen / Bolzano',cciaaNr:'',albo:false,alboCity:'Bozen / Bolzano',alboNr:'',abil:['a'],resp2:'',resp2Abil:[],sigResp2:'',logo:'',sigOwner:'',sigResp:'',stamp:'',norms:{...NORM_DEF},lang:'both',numFmt:'{JJJJ}/{NNN}',numReset:'year',numStart:'',numStartYear:null,numPerGewerk:false,xchOn:true,xchDir:''}}
+  regImp:true,cciaaCity:'Bozen / Bolzano',cciaaNr:'',albo:false,alboCity:'Bozen / Bolzano',alboNr:'',abil:['a'],resp2:'',resp2Abil:[],sigResp2:'',logo:'',sigOwner:'',sigResp:'',stamp:'',norms:{...NORM_DEF},lang:'both',numFmt:'{JJJJ}/{NNN}',numReset:'year',numStart:'',numStartYear:null,numPerGewerk:false}}
 
 function pickResp(gew){const c=S.company;if(c.resp2&&(gew||[]).some(g=>(c.resp2Abil||[]).includes(g)))return c.resp2;return c.resp||''}
 function sigFor(co,name){return name&&co.resp2&&name.trim()===co.resp2.trim()?co.sigResp2:co.sigResp}
@@ -418,8 +426,12 @@ function render(){
 }
 
 async function act(name,ds,ev,el){
-  if(name.startsWith('slp'))return slpAct(name,ds);
   const d=cur();
+  if(name==='slpEdit'){openSlp(d,'edit');return}
+  if(name==='slpAssist'){openSlp(d,'assist');return}
+  if(name==='slpEmpty'){openSlp(d,'empty');return}
+  if(name==='slpConvert'){openSlp(d,'convert');return}
+  if(name==='slpSheet'){S.slpSheet=+ds.i;render();return}
   switch(name){
   /* Erklärungen */
   case 'newDecl':{const nd=newDecl();S.decls.push(nd);await DB.put('decls',nd);go('editor',{curId:nd.id,tab:'allg'});break}
@@ -552,7 +564,6 @@ function vEditor(){
     <button class="btn" data-act="dup" data-id="${d.id}">Duplizieren</button>
     <button class="btn pri" data-act="print" data-id="${d.id}">PDF / Drucken</button></div>
   ${locked?`<div class="lock">🔒 Diese Erklärung ist abgeschlossen. Kunden- und Firmendaten wurden eingefroren. <button class="btn sm" data-act="unlock">Zur Bearbeitung entsperren</button></div>`:''}
-  ${slpBanner(d)}
   <div class="tabs">${TABS.map(([k,t])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-tab="${k}">${t}${tabBadge(d,k)}</button>`).join('')}</div>
   <div data-scope="decl"><fieldset ${locked&&S.tab!=='prev'?'disabled':''}>${tabFn(d)}</fieldset></div>`;
 }
@@ -604,7 +615,8 @@ function allegHints(d){
 function allegHintText(d,k){
   const att=d.attachments.filter(a=>a.cat===k).length;const p=[];
   if(k==='relazione'&&d.materials.length)p.push(`Materialliste (${d.materials.length} Pos.)`);
-  if(k==='schema'&&d.boards.length)p.push(`Schaltschema (${d.boards.length} Verteiler)`);
+  if(k==='schema'&&d.slp&&d.slpSheets)p.push(`Stromlaufplan (${d.slpSheets.length} Blätter)`);
+  else if(k==='schema'&&d.boards.length)p.push(`Schaltschema (${d.boards.length} Verteiler)`);
   if(att)p.push(`${att} Anhang/Anhänge`);
   return p.length?`<span class="hint ok">✓ vorhanden: ${p.join(', ')}</span>`:'';
 }
@@ -731,40 +743,47 @@ function svgTree(d){
     <text x="${p.x+10+BW/2}" y="${p.y+44}" text-anchor="middle" font-size="8.5" fill="#444">${f?esc(b.main||''):esc([b.net,b.kw&&b.kw+' kW'].filter(Boolean).join(' · '))}</text>`});
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="schema" font-family="Arial,Helvetica,sans-serif"><rect width="${W}" height="${H}" fill="#fff"/>${s}</svg>`;
 }
+/* ================= Stromlaufplan-Editor (gleicher Programmteil wie die Stromlaufplan-App) =================
+   Der Plan wird in der Erklärung gespeichert: d.slp (Plandaten), d.slpSheets (Blätter als SVG), d.slpCheck (Prüfung).
+   d.boards wird daraus automatisch erzeugt – für Messprotokoll, Pflichtanlage und Liste. */
+const svgImg=(svg,st='')=>`<img alt="Planblatt" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}" style="width:100%;height:auto;display:block;${st}">`;
+function slpCtx(d){const c=custById(d.customerId),o=objById(d.objectId);
+  const adr=o?[[o.street,o.nr].filter(Boolean).join(' '),o.comune].filter(Boolean).join(', '):c?[c.street,[c.zip,c.city].filter(Boolean).join(' ')].filter(Boolean).join(', '):'';
+  return {nr:d.nr,kunde:c?.name||'',adresse:adr,anlage:o?.label||'',firma:S.company.name||'',ersteller:d.respTech||pickResp(d.gewerke)||S.company.resp||'',datum:d.date||today(),sprache:S.company.lang==='it'?'it':'de',locked:d.status==='abgeschlossen'}}
+function openSlp(d,mode){
+  if(d.status==='abgeschlossen'){toast('Die Erklärung ist abgeschlossen.');return}
+  S.slpOpen={id:d.id,mode};
+  const ov=document.createElement('div');ov.id='slpOverlay';ov.innerHTML='<iframe src="slp.html?embed=1" title="Stromlaufplan bearbeiten"></iframe>';document.body.appendChild(ov);
+}
+function closeSlp(){const ov=$('#slpOverlay');if(ov)ov.remove();S.slpOpen=null;flush();render()}
+window.addEventListener('message',e=>{const m=e.data;if(!m||typeof m.type!=='string'||!m.type.startsWith('slp-')||!S.slpOpen)return;
+  const d=S.decls.find(x=>x.id===S.slpOpen.id);if(!d)return;
+  if(m.type==='slp-ready')e.source.postMessage({type:'slp-load',mode:S.slpOpen.mode,state:d.slp||null,boards:S.slpOpen.mode==='convert'?d.boards:null,ctx:slpCtx(d)},'*');
+  if(m.type==='slp-change'){if(!d.slp&&d.alleg)d.alleg.schema=true;d.slp=m.state;d.slpSheets=m.sheets;d.slpCheck=m.check;d.boards=m.boards||[];saveLater('decls',d,600)}
+  if(m.type==='slp-done')closeSlp();
+});
 function tSchema(d){
-  ensureIds(d);
-  const bi=Math.min(S.schemaBoard,Math.max(0,d.boards.length-1));const b=d.boards[bi];
-  return `<div class="card" style="border-color:#b9d1f0;background:#f6f9fe"><div class="row"><b>⚡ Stromlaufplan-App</b><span class="hint">Schaltschema und Planblätter direkt übernehmen – ohne PDF</span><div class="spacer"></div><button class="btn sm pri" data-act="slpPick">${d.slpRef?'Anderen Stromlaufplan übernehmen':'Stromlaufplan übernehmen'}</button>${d.slpRef?'<button class="btn sm" data-act="slpUpdate">Neu laden</button>':''}</div>${slpInfo(d)}</div>
-  <div class="card"><div class="row"><h3 style="margin:0">Verteiler</h3>
-    ${d.boards.map((x,i)=>`<button class="btn sm ${i===bi?'pri':''}" data-act="bSel" data-b="${i}">${esc(x.name||'Verteiler')}</button>`).join('')}
-    <button class="btn sm" data-act="bAdd">+ Verteiler</button></div>
-  ${!b?`<div class="empty">Noch kein Schaltschema. Mit „+ Verteiler“ beginnen – das Einlinienschema wird automatisch gezeichnet.</div>`:`
-   <div class="grid" style="margin-top:12px">${inp(`boards.${bi}.name`,'Bezeichnung',d)}
-   ${d.boards.length>1?sel(`boards.${bi}.feedFrom`,'Eingespeist von',d,feedOptions(d,b),{rr:1,cls:'w2'}):''}
-   ${b.feedFrom?'':inp(`boards.${bi}.net`,'Einspeisung / Netz',d,{ph:'TT 230 V 1~'})+inp(`boards.${bi}.kw`,'Leistung (kW)',d)}
-   ${inp(`boards.${bi}.feed`,'Zuleitung',d,{ph:'FG16OR16 3G6'})}${inp(`boards.${bi}.main`,b.feedFrom?'Hauptschalter im Unterverteiler':'Hauptschalter',d)}</div>
-   ${(()=>{const f=feederOf(d,b);return f?`<p class="hint ok" style="margin:6px 0 0">↳ wird versorgt von <b>${esc(f.b.name)}</b>, Abgang ${f.nr} (${esc(devLabel(f.c))}${f.c.name?' – '+esc(f.c.name):''}). Die Hauptsicherung dieses Verteilers ist dieser Abgang.</p>`:''})()}
-   <div class="row" style="margin-top:8px">${chk(`boards.${bi}.spd`,'Überspannungsschutz (SPD)',d)}<div class="spacer"></div>
-   <button class="btn sm" data-act="svgExport" data-b="${bi}">SVG exportieren</button><button class="btn sm del" data-act="bDel" data-b="${bi}">Verteiler löschen</button></div>
-   ${b.groups.map((g,gi)=>`<div class="grp"><div class="grp-h">
-      <b style="align-self:center;width:auto">${g.rcd?(g.head==='rcbo'?'FI/LS-Gruppe':'FI-Gruppe'):g.rcbo?'FI/LS-Kombischalter (RCBO)':'Ohne FI (direkt)'}</b>
-      ${g.rcd?`${sel(`boards.${bi}.groups.${gi}.head`,'Gerät',d,[['rcd','FI-Schalter (rein)'],['rcbo','FI/LS-Kombi']],{rr:1,cls:'w-dev'})}${g.head==='rcbo'?sel(`boards.${bi}.groups.${gi}.ch`,'Char.',d,[['B','B'],['C','C'],['D','D'],['K','K']]):''}${inp(`boards.${bi}.groups.${gi}.label`,'Bez.',d)}${inp(`boards.${bi}.groups.${gi}.In`,'In (A)',d)}${inp(`boards.${bi}.groups.${gi}.idn`,'IΔn (mA)',d)}
-      ${sel(`boards.${bi}.groups.${gi}.type`,'Typ',d,[['AC','AC'],['A','A'],['F','F'],['B','B']])}${sel(`boards.${bi}.groups.${gi}.poles`,'Pole',d,[['2','2P'],['4','4P']])}`:''}
-      <div class="spacer"></div>${gi>0?`<button class="btn sm" data-act="gUp" data-b="${bi}" data-g="${gi}">↑</button>`:''}<button class="btn sm del" data-act="gDel" data-b="${bi}" data-g="${gi}">Gruppe löschen</button></div>
-      ${g.circuits.length?`<table class="t"><thead><tr><th>#</th><th>Stromkreis</th><th>Gerät</th><th>Char.</th><th>In (A)</th><th>Pole</th>${g.circuits.some(c=>c.dev==='RCBO')?'<th>IΔn (mA)</th><th>FI-Typ</th>':''}<th>Leitung</th><th>Länge (m)</th><th></th></tr></thead><tbody>
-      ${g.circuits.map((c,ci)=>{const P=`boards.${bi}.groups.${gi}.circuits.${ci}`;return `<tr><td>${ci+1}</td><td>${cell(P+'.name',d,{ph:'z. B. Licht Küche'})}${childrenOfCircuit(d,c.id).map(k=>`<div class="hint ok">▶ speist ${esc(k.name)}</div>`).join('')}</td>
-        <td>${cell(P+'.dev',d,{options:[['LS','LS-Schalter'],['RCBO','FI/LS-Kombi (RCBO)'],['Sich','Sicherung'],['TS','Trennschalter']],rr:1})}</td>
-        <td>${cell(P+'.ch',d,{options:[['B','B'],['C','C'],['D','D'],['K','K'],['','–']]})}</td><td>${cell(P+'.In',d,{w:50})}</td>
-        <td>${cell(P+'.poles',d,{options:[['1','1P'],['2','1P+N'],['3','3P'],['4','3P+N']]})}</td>
-        ${g.circuits.some(x=>x.dev==='RCBO')?`<td>${c.dev==='RCBO'?cell(P+'.idn',d,{w:45}):''}</td><td>${c.dev==='RCBO'?cell(P+'.rtype',d,{options:[['AC','AC'],['A','A'],['F','F'],['B','B']]}):''}</td>`:''}
-        <td>${cell(P+'.cable',d,{ph:'FG17 3G2,5'})}</td><td>${cell(P+'.len',d,{w:55})}</td>
-        <td style="white-space:nowrap">${ci>0?`<button class="btn sm" data-act="cUp" data-b="${bi}" data-g="${gi}" data-c="${ci}">↑</button>`:''}<button class="btn sm del" data-act="cDel" data-b="${bi}" data-g="${gi}" data-c="${ci}">✕</button></td></tr>`}).join('')}
-      </tbody></table>`:''}
-      <button class="btn sm" data-act="cAdd" data-b="${bi}" data-g="${gi}" style="margin-top:6px">+ Stromkreis</button></div>`).join('')}
-   <div class="row"><button class="btn sm" data-act="gAdd" data-b="${bi}" data-rcd="1">+ FI-Gruppe</button><button class="btn sm" data-act="gAdd" data-b="${bi}" data-rcd="rcbo">+ FI/LS-Kombischalter (RCBO)</button><button class="btn sm" data-act="gAdd" data-b="${bi}" data-rcd="0">+ Gruppe ohne FI</button></div>`}
-  </div>
-  ${d.boards.length>1?`<div class="card"><h3 style="margin-top:0">Verteilerstruktur</h3><div class="schema-wrap">${svgTree(d)}</div></div>`:''}
-  ${b?`<div class="card"><h3 style="margin-top:0">Vorschau Einlinienschema (schema unifilare)</h3><div class="schema-wrap" id="schemaPreview">${schemaSVGs(d,bi)}</div></div>`:''}`;
+  const locked=d.status==='abgeschlossen';
+  if(!d.slp){
+    if(d.boards.length)return `<div class="card"><h3 style="margin-top:0">Schaltschema (alte Version)</h3>
+      <p>Diese Erklärung hat noch ein einfaches Schaltschema. Es lässt sich in einen Stromlaufplan umwandeln – Verteiler, FI-Gruppen, LS und Kabel bleiben erhalten; fehlende Angaben (Leistung, Verlegeart) werden geschätzt und in der Prüfung markiert.</p>
+      <div class="row"><button class="btn pri" data-act="slpConvert" ${locked?'disabled':''}>In Stromlaufplan umwandeln und bearbeiten</button></div></div>
+      <div class="card"><h3 style="margin-top:0">Vorschau (alte Version)</h3><div class="schema-wrap">${d.boards.map(b=>svgBoard(b,d)).join('')}</div></div>`;
+    return `<div class="card slp-empty"><div style="font-size:30px">⚡</div><h3 style="margin:6px 0 4px">Noch kein Stromlaufplan</h3>
+      <p class="hint" style="margin:0 0 14px">Kunde und Anlagenstandort werden aus dieser Erklärung übernommen.</p>
+      <div class="row" style="justify-content:center"><button class="btn pri" data-act="slpAssist" ${locked?'disabled':''}>Mit Assistent erstellen</button><button class="btn" data-act="slpEmpty" ${locked?'disabled':''}>Leeren Plan beginnen</button></div></div>`;
+  }
+  const sh=d.slpSheets||[],si=Math.min(S.slpSheet||0,Math.max(0,sh.length-1)),ck=d.slpCheck||{},n=(d.slp.kreise||[]).length;
+  return `<div class="card"><div class="row" style="align-items:center"><h3 style="margin:0">⚡ Stromlaufplan</h3>
+      <span class="badge">${n} Stromkreise</span><span class="badge">${sh.length} Blätter</span>
+      ${ck.err?`<span class="badge" style="background:#fde7e7;color:#b42318">${ck.err} Fehler</span>`:`<span class="badge" style="background:#e3f4ea;color:#17703a">Prüfung ✓</span>`}${ck.warn?`<span class="badge" style="background:#fff3d6;color:#8a5a00">${ck.warn} Hinweise</span>`:''}
+      <div class="spacer"></div>
+      <button class="btn" data-act="mFromSchema" ${locked?'disabled':''}>Stromkreise ins Messprotokoll</button>
+      <button class="btn pri" data-act="slpEdit" ${locked?'disabled':''}>Plan bearbeiten</button></div>
+    ${locked?'<p class="hint" style="margin:8px 0 0">Die Erklärung ist abgeschlossen – der Plan kann nur angesehen werden.</p>':''}
+    <p class="hint" style="margin:8px 0 0">Alle Blätter werden mit der Erklärung gedruckt (A4 quer).</p></div>
+  <div class="card"><div class="row" style="margin-bottom:10px">${sh.map((s,i)=>`<button class="btn sm ${i===si?'pri':''}" data-act="slpSheet" data-i="${i}">${esc(s.title)}</button>`).join('')}</div>
+    <div class="slp-prev">${sh[si]?svgImg(sh[si].svg):''}</div></div>`;
 }
 function schemaSVGs(d,bi){if(bi==null)bi=Math.min(S.schemaBoard,d.boards.length-1);const b=d.boards[bi];return b?svgBoard(b,d):''}
 
@@ -1041,8 +1060,11 @@ async function buildPrint(d){
     pages.push(q);
   }
   /* Schaltschema */
+  if(d.slp&&d.slpSheets&&d.slpSheets.length){d.slpSheets.forEach(sh=>pages.push('\u0001'+svgImg(sh.svg)))}
+  else{
   if(d.boards.length>1)pages.push(sub('Verteilerstruktur','Struttura dei quadri')+svgTree(d).replace(/width="(\d+)" height="\d+"/,(m,w)=>`style="width:${w}px;max-width:100%;height:auto;display:block;margin:10px auto"`));
   d.boards.forEach(b=>pages.push(sub('Schema der ausgeführten Anlage','Schema di impianto realizzato')+svgBoard(b,d).replace(/width="(\d+)" height="\d+"/,(m,w)=>`style="width:${w}px;max-width:100%;height:auto;display:block;margin:0 auto"`)));
+  }
   /* Anhänge */
   if(d.attachments.length){
     let q=sub('Verzeichnis der Anhänge','Elenco allegati')+`<table class="dt"><thead><tr><th>#</th><th>${L('Datei','File')}</th><th>${L('Kategorie','Categoria')}</th><th>${L('Notiz','Nota')}</th></tr></thead><tbody>
@@ -1053,7 +1075,7 @@ async function buildPrint(d){
       pages.push(sub(ATT_CAT[a.cat]||'Anhang','allegato')+`<p><b>${esc(a.name)}</b>${a.note?' – '+esc(a.note):''}</p><img class="attimg" src="${url}">`);
     }
   }
-  return pages.map(x=>`<div class="page doc">${x}</div>`).join('');
+  return pages.map(x=>x.startsWith('\u0001')?`<div class="page doc land">${x.slice(1)}</div>`:`<div class="page doc">${x}</div>`).join('');
 }
 async function doPrint(d){
   await flush();const pr=$('#print');pr.innerHTML=await buildPrint(d);
@@ -1126,10 +1148,6 @@ function vCompany(){
    <div id="numPrev" class="numprev">${numPreviewHTML()}</div>
    <p class="hint">Bestehende Erklärungen behalten ihre Nummer. Einzelne Nummern lassen sich in der Erklärung ändern oder mit „neu vergeben“ neu ziehen.</p>
    <div class="row" style="align-items:center;margin-top:16px"><h3 style="margin:0">Standardnormen je Gewerk</h3><span class="hint">${c.normsStand?'Stand der Normenliste: '+fmtD(c.normsStand):'noch nicht abgeglichen'}</span><div class="spacer"></div><button class="btn sm" data-act="normCheck">Auf aktuelle Normen prüfen</button></div><div class="grid">${Object.keys(GEW).map(k=>inp('norms.'+k,`${k}) ${GEW[k].s}`,c,{cls:'w2'})).join('')}</div></div>
-  <div class="card"><h3 style="margin-top:0">⚡ Austausch mit der Stromlaufplan-App</h3>
-   <p class="hint">Die Kundenliste wird automatisch für die Stromlaufplan-App bereitgestellt. Dort angelegte Kunden und fertige Stromlaufpläne werden hier übernommen (Erklärung → Schaltschema → „Stromlaufplan übernehmen“).</p>
-   <div class="grid">${chk('xchOn','Austausch aktiv',c,{rr:1})}${inp('xchDir','Austauschordner (leer = Dokumente\\Tappeiner Apps)',c,{cls:'w2',ph:'Dokumente\\Tappeiner Apps'})}</div>
-   <p class="hint">Bei mehreren PCs kann hier ein gemeinsamer Ordner (NAS, Cloud) eingetragen werden – in der Stromlaufplan-App denselben Ordner wählen.</p></div>
   </div>`;
 }
 
@@ -1206,81 +1224,6 @@ function applyNorms(){
   toast(`${take.length} Gewerk(e) aktualisiert`+(n?`, ${n} Entwürfe angepasst`:''));
 }
 
-/* ================= Austausch mit der Stromlaufplan-App =================
-   Gemeinsamer Ordner (Standard: Dokumente\Tappeiner Apps):
-   kunden.json          ← schreibt DiCo (Kunden & Objekte) – liest die Stromlaufplan-App
-   kunden-neu\*.json    ← schreibt die Stromlaufplan-App – DiCo übernimmt und löscht die Datei
-   stromlaufplaene\*.json ← schreibt die Stromlaufplan-App – DiCo übernimmt auf Knopfdruck */
-const XCH={t:null,index:{},list:[],
-  W(){const W=window.__TAURI__;return W&&W.fs&&W.path?W:null},
-  on(){return S.company&&S.company.xchOn!==false},
-  async dir(sub){const W=this.W();let d=(S.company.xchDir||'').trim();if(!d)d=await W.path.join(await W.path.documentDir(),'Tappeiner Apps');if(sub)d=await W.path.join(d,sub);try{await W.fs.mkdir(d,{recursive:true})}catch(e){}return d},
-  later(){clearTimeout(this.t);this.t=setTimeout(()=>this.exportKunden(),800)},
-  async exportKunden(){const W=this.W();if(!W||!this.on())return;
-    try{const j={format:'tappeiner-kunden/1',source:'DiCo Manager',exported:new Date().toISOString(),customers:S.customers,objects:S.objects};
-      await W.fs.writeTextFile(await W.path.join(await this.dir(),'kunden.json'),JSON.stringify(j))}catch(e){console.warn('kunden.json',e)}},
-  async importNew(){const W=this.W();if(!W||!this.on())return 0;let n=0;
-    try{const dir=await this.dir('kunden-neu');const ents=await W.fs.readDir(dir);
-      for(const e of ents){if(!e.name||!/\.json$/i.test(e.name))continue;const p=await W.path.join(dir,e.name);
-        try{const j=JSON.parse(await W.fs.readTextFile(p));const c=j.customer;
-          if(c&&c.id&&c.name){const ex=custById(c.id);const nc=Object.assign(ex||{notes:'',tax:''},c);if(!ex)S.customers.push(nc);await DB.put('customers',nc);
-            for(const o of j.objects||[]){if(!o.id)continue;const eo=objById(o.id);const no=Object.assign(eo||{scala:'',piano:'',interno:'',owner:nc.name,usage:'civ',kataster:''},o,{customerId:nc.id});if(!eo)S.objects.push(no);await DB.put('objects',no)}
-            n++}
-          await W.fs.remove(p)}catch(err){console.warn('kunden-neu',e.name,err)}}
-    }catch(e){console.warn(e)}
-    if(n){toast(n+' Kunde(n) aus der Stromlaufplan-App übernommen');render()}return n},
-  async loadPlans(){const W=this.W();let L=[];
-    if(!W){if(window.DEMO_SLP)L=[window.DEMO_SLP]}
-    else if(this.on()){try{const dir=await this.dir('stromlaufplaene');for(const e of await W.fs.readDir(dir)){if(!e.name||!/\.json$/i.test(e.name))continue;
-      try{const j=JSON.parse(await W.fs.readTextFile(await W.path.join(dir,e.name)));if(j.format==='slp-dico/1'&&j.id){j._file=e.name;L.push(j)}}catch(err){}}}catch(e){}}
-    this.list=L;this.index={};L.forEach(p=>{this.index[p.id]={version:p.version,planNr:p.planNr,datum:p.datum}});return L},
-  async dirName(){if(!this.W())return 'Dokumente\\Tappeiner Apps';try{return await this.dir()}catch(e){return ''}}
-};
-const _dbPut=DB.put.bind(DB),_dbDel=DB.del.bind(DB);
-DB.put=(s,o)=>{const r=_dbPut(s,o);if(s==='customers'||s==='objects')XCH.later();return r};
-DB.del=(s,id)=>{const r=_dbDel(s,id);if(s==='customers'||s==='objects')XCH.later();return r};
-async function xchSync(){await XCH.importNew();await XCH.exportKunden();await XCH.loadPlans();if(S.view==='editor')render()}
-window.addEventListener('focus',()=>{xchSync()});
-
-function svgToPng(svg){return new Promise((res,rej)=>{const img=new Image();const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
-  img.onload=()=>{const sc=1.6,w=(img.naturalWidth||1680)*sc,h=(img.naturalHeight||1188)*sc;const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(img,0,0,w,h);URL.revokeObjectURL(url);c.toBlob(b=>b?res(b):rej('PNG konnte nicht erstellt werden'),'image/png')};
-  img.onerror=()=>{URL.revokeObjectURL(url);rej('Blatt konnte nicht gelesen werden')};img.src=url})}
-const fmtTs=t=>t?new Date(t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
-function slpBanner(d){const r=d.slpRef;if(!r)return '';const m=XCH.index[r.id];const locked=d.status==='abgeschlossen';
-  if(m&&m.version>r.version&&!locked)return `<div class="lock" style="background:#eaf2fc;border-color:#b9d1f0;color:#173f73">⚡ Der Stromlaufplan <b>${esc(r.planNr)}</b> wurde in der Stromlaufplan-App geändert (${esc(fmtTs(m.version))}). <button class="btn sm pri" data-act="slpUpdate">Aktualisieren</button></div>`;
-  return ''}
-function slpInfo(d){const r=d.slpRef;if(!r)return '';return `<p class="hint ok" style="margin:8px 0 0">⚡ Übernommen aus der Stromlaufplan-App: <b>${esc(r.planNr)}</b>, Stand ${esc(fmtTs(r.version))}. Die Blätter liegen unter „Anhänge“ (Kategorie Schaltschema / Plan) und werden mitgedruckt.</p>`}
-async function slpImport(d,pkg){
-  const bid='slp-'+pkg.id;const nb=(pkg.boards||[]).map((b,i)=>({...b,id:i?bid+'-'+i:bid}));
-  d.boards=d.boards.filter(b=>!String(b.id||'').startsWith(bid));
-  d.boards=d.boards.length?d.boards.concat(nb):nb;
-  for(const a of d.attachments.filter(a=>a.slp===pkg.id))await DB.del('files',a.id);
-  d.attachments=d.attachments.filter(a=>a.slp!==pkg.id);
-  for(let n=0;n<(pkg.sheets||[]).length;n++){const sh=pkg.sheets[n];const blob=await svgToPng(sh.svg);const id=uid();await DB.putRaw('files',{id,blob});
-    d.attachments.push({id,name:`${pkg.planNr} Blatt ${n+1}.png`,type:'image/png',size:blob.size,cat:'schema',note:sh.title||'',print:true,slp:pkg.id})}
-  d.slpRef={id:pkg.id,version:pkg.version,planNr:pkg.planNr,datum:pkg.datum};
-  if(!d.desc&&pkg.beschreibung)d.desc=pkg.beschreibung;
-  if(!d.customerId&&pkg.kunde&&custById(pkg.kunde.id)){d.customerId=pkg.kunde.id;if(pkg.objekt&&objById(pkg.objekt.id))d.objectId=pkg.objekt.id}
-  S.schemaBoard=Math.max(0,d.boards.findIndex(b=>b.id===bid));
-  saveLater('decls',d,10)}
-async function slpAct(name,ds){
-  const d=cur();if(!d)return;
-  if(name==='slpClose'){closeModal();return}
-  if(d.status==='abgeschlossen'){toast('Die Erklärung ist abgeschlossen.');return}
-  if(name==='slpPick'){const L=await XCH.loadPlans();
-    if(!L.length){openModal(`<h2 style="margin-top:0">Stromlaufplan übernehmen</h2><p>Keine Stromlaufpläne gefunden.</p><p class="hint">In der Stromlaufplan-App das Projekt speichern oder „An DiCo Manager senden“ wählen.<br>Austauschordner: ${esc(await XCH.dirName())}</p><div class="row"><div class="spacer"></div><button class="btn" data-act="slpClose">Schließen</button></div>`);return}
-    const own=p=>p.kunde&&p.kunde.id===d.customerId;
-    L.sort((a,b)=>(own(b)-own(a))||(b.version-a.version));
-    openModal(`<h2 style="margin-top:0">Stromlaufplan übernehmen</h2><p class="hint">Verteiler, FI-Gruppen und Stromkreise kommen ins Schaltschema, alle Blätter als Anhang. ${d.boards.length?'Vorhandene Verteiler bleiben erhalten; ein früher übernommener Plan wird ersetzt.':''}</p>
-     <table class="t"><thead><tr><th>Plan</th><th>Kunde / Anlage</th><th>Stand</th><th>Prüfung</th><th></th></tr></thead><tbody>
-     ${L.map(p=>`<tr><td><b>${esc(p.planNr)}</b>${own(p)?' <span class="badge">dieser Kunde</span>':''}</td><td>${esc(p.kundeName||'–')}<br><span class="hint">${esc(p.anlage||'')}</span></td><td>${esc(fmtTs(p.version))}</td><td>${p.pruefung&&p.pruefung.fehler?`<span style="color:#b42318">${p.pruefung.fehler} Fehler</span>`:'✓'}</td><td><button class="btn sm pri" data-act="slpImport" data-id="${esc(p.id)}">Übernehmen</button></td></tr>`).join('')}</tbody></table>
-     <div class="row" style="margin-top:12px"><div class="spacer"></div><button class="btn" data-act="slpClose">Abbrechen</button></div>`);return}
-  if(name==='slpImport'||name==='slpUpdate'){const id=name==='slpUpdate'?d.slpRef.id:ds.id;if(!XCH.list.length)await XCH.loadPlans();const p=XCH.list.find(x=>x.id===id);
-    if(!p){toast('Stromlaufplan nicht mehr im Austauschordner gefunden');return}
-    closeModal();toast('Stromlaufplan wird übernommen…');
-    try{await slpImport(d,p);S.tab='schema';render();toast(`${p.planNr} übernommen: ${p.boards.reduce((s,b)=>s+b.groups.reduce((t,g)=>t+g.circuits.length,0),0)} Stromkreise, ${(p.sheets||[]).length} Blätter`)}catch(e){toast('Übernahme fehlgeschlagen: '+e)}}
-}
-
 /* ================= Auto-Update (Tauri) ================= */
 const TAURI=window.__TAURI__;
 async function checkUpdate(manual){
@@ -1320,7 +1263,6 @@ async function loadAll(){
   try{await DB.open();await loadAll();if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{})}
   catch(e){document.getElementById('main').innerHTML='<div class="card">Fehler beim Öffnen der Datenbank: '+esc(e.message)+'</div>';return}
   render();
-  xchSync();
   if(TAURI&&TAURI.app){try{S.version=await TAURI.app.getVersion();$('#appVer').textContent='Version '+S.version}catch(_){}}
   setTimeout(()=>checkUpdate(false),3000);
   setTimeout(()=>checkNorms(false),5000);

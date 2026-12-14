@@ -11,10 +11,8 @@ Desktop-App zum Erstellen und Verwalten von **Konformitätserklärungen nach D.M
 - Materialliste (Relazione materiali) mit Vorlagen je Gewerk
 - Messprotokolle: Elektro (CEI 64-8/6, Sichtprüfung, Riso, FI, Zs, TT-Bedingung mit Auto-Bewertung),
   Druck-/Dichtheitsprüfung, Verbrennungsanalyse
-- Schaltschema-Editor: Einlinienschema wird automatisch gezeichnet (SVG-Export), Stromkreise
-  werden auf Knopfdruck ins Messprotokoll übernommen
+- Schaltschema = Stromlaufplan-Editor (derselbe Programmteil wie die Stromlaufplan-App, Datei `dist/slp.html`): Assistent, Bemessung nach CEI 64-8, Einlinienschema, allpoliger Detailplan, Steuerstromblätter, Zeichenmodus; Kunde und Anlage kommen aus der Erklärung, Blätter werden mitgedruckt (A4 quer), Stromkreise per Klick ins Messprotokoll; alte Schaltschemata lassen sich umwandeln
 - Anhänge (PDF, Bilder …) – Bilder werden mitgedruckt
-- Austausch mit der Stromlaufplan-App (Ordner „Dokumente\Tappeiner Apps“, änderbar unter Firmendaten): Kundenliste wird bereitgestellt, dort angelegte Kunden werden übernommen; Stromlaufpläne mit Schaltschema und Planblättern per Knopfdruck übernehmen, mit Hinweis bei neuerer Planversion
 - Suche, Filter nach Gewerk/Jahr/Status, Abschließen (friert Daten ein), Duplizieren
 - PDF/Druck über den Windows-Druckdialog („Microsoft Print to PDF“)
 - Datensicherung als eine JSON-Datei (inkl. Anhänge) + Wiederherstellung
@@ -57,3 +55,7 @@ src-tauri/                 Tauri-2-Hülle (Rust) + Icons
 Die Formulartexte orientieren sich am Modell Anlage I des D.M. 37/2008. Bitte vor dem produktiven
 Einsatz mit dem aktuell gültigen Vordruck bzw. den Vorgaben der Handelskammer/des Landes abgleichen.
 Die automatischen Grenzwertprüfungen sind eine Hilfe und ersetzen nicht die fachliche Bewertung.
+
+
+## Stromlaufplan-Editor aktualisieren
+`dist/slp.html` ist eine Kopie von `src/index.html` aus dem Repository `stromlaufplan`. Nach Änderungen an der Stromlaufplan-App die Datei hierher kopieren und hochladen.
