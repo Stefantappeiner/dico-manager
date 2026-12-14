@@ -148,6 +148,13 @@ label.opt small{display:block;color:var(--mut);font-size:12.5px}
 
 <script>
 'use strict';
+/* Läuft die App eingebettet im DiCo Manager? – muss vor allem anderen feststehen */
+const EMBED=(()=>{ try{ return new URLSearchParams(location.search).has('embed')&&window.parent!==window; }catch(e){ return false; } })();
+/* Sicherheitsnetz: unerwartete Fehler sichtbar melden statt still stehen zu bleiben */
+window.addEventListener('error',e=>{ try{ showFatal(e.message||String(e.error)); }catch(_){} });
+window.addEventListener('unhandledrejection',e=>{ try{ console.warn('Nicht behandelt:',e.reason); }catch(_){} });
+function showFatal(msg){ let d=document.getElementById('fatal'); if(!d){ d=document.createElement('div'); d.id='fatal'; d.style.cssText='position:fixed;left:16px;right:16px;bottom:16px;z-index:99;background:#c62828;color:#fff;padding:12px 16px;border-radius:10px;font:14px Segoe UI,Arial;box-shadow:0 6px 24px rgba(0,0,0,.3)'; (document.body||document.documentElement).appendChild(d); }
+  d.innerHTML='<b>Unerwarteter Fehler:</b> '+String(msg).replace(/[<>&]/g,'')+' <button onclick="location.reload()" style="margin-left:10px">Neu laden</button>'+(EMBED?' <button onclick="parent.postMessage({type:\'slp-done\'},\'*\')">Zurück zur Erklärung</button>':''); }
 /* ================= Normdaten (Richtwerte) =================
    Strombelastbarkeit Cu nach CEI-UNEL 35024/1 (≙ IEC 60364-5-52), 30 °C Luft;
    Verlegeart D nach CEI-UNEL 35026 (20 °C Erdreich).
@@ -1280,7 +1287,7 @@ function updTitle(){
   const P=state.projekt, name=[P.kunde,P.anlage].filter(Boolean).join(' – ')||'Neues Projekt', d=isDirty();
   const el=$('#projName'); if(el){ el.textContent=name+(d?' •':''); el.title=curPath||'noch nicht gespeichert'; }
   const t=`Stromlaufplan – ${name}${d?' *':''}`;
-  if(t!==lastTitle){ lastTitle=t; document.title=t; try{ TAU&&TAU.window&&TAU.window.getCurrentWindow().setTitle(t); }catch(e){} }
+  if(t!==lastTitle){ lastTitle=t; document.title=t; try{ const r=TAU&&TAU.window&&TAU.window.getCurrentWindow().setTitle(t); if(r&&r.catch) r.catch(()=>{}); }catch(e){} }
 }
 const emptyKd=()=>({id:'',name:'',street:'',zip:'',city:'',prov:'BZ',tax:'',phone:'',email:''});
 const emptyObj=()=>({id:'',customerId:'',label:'',street:'',nr:'',comune:'',prov:'BZ'});
@@ -1612,7 +1619,6 @@ function generate(a){
 /* ================= Eingebettet im DiCo Manager =================
    Läuft die App im DiCo Manager (Reiter „Schaltschema“), kommen Kunde und Anlage aus der Erklärung
    und der Plan wird dort gespeichert – kein eigenes Speichern, kein Austausch. */
-const EMBED=(()=>{ try{ return new URLSearchParams(location.search).has('embed')&&window.parent!==window; }catch(e){ return false; } })();
 let CTX=null;
 function applyCtx(){ if(!CTX) return; const P=state.projekt;
   Object.assign(P,{kunde:CTX.kunde,adresse:CTX.adresse,planNr:'DiCo '+CTX.nr,firma:CTX.firma,ersteller:CTX.ersteller,datum:CTX.datum});

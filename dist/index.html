@@ -160,6 +160,7 @@ body.upd #main{padding-top:62px}
 #print{display:none}
 #slpOverlay{position:fixed;inset:0;z-index:60;background:#fff}
 #slpOverlay iframe{width:100%;height:100%;border:0;display:block}
+#slpWait{position:absolute;left:50%;top:40%;transform:translateX(-50%);background:#fff;border:1px solid #d8dde4;border-radius:10px;padding:16px 20px;box-shadow:0 6px 24px rgba(0,0,0,.15);font-size:15px;display:flex;gap:12px;align-items:center}
 .slp-empty{text-align:center;padding:34px 20px}
 .slp-prev{overflow:auto;border:1px solid #e2e6ec;border-radius:6px;background:#fff}
 .slp-prev svg{width:100%;height:auto;display:block}
@@ -427,6 +428,7 @@ function render(){
 
 async function act(name,ds,ev,el){
   const d=cur();
+  if(name==='slpClose'){closeSlp();return}
   if(name==='slpEdit'){openSlp(d,'edit');return}
   if(name==='slpAssist'){openSlp(d,'assist');return}
   if(name==='slpEmpty'){openSlp(d,'empty');return}
@@ -753,11 +755,15 @@ function slpCtx(d){const c=custById(d.customerId),o=objById(d.objectId);
 function openSlp(d,mode){
   if(d.status==='abgeschlossen'){toast('Die Erklärung ist abgeschlossen.');return}
   S.slpOpen={id:d.id,mode};
-  const ov=document.createElement('div');ov.id='slpOverlay';ov.innerHTML='<iframe src="slp.html?embed=1" title="Stromlaufplan bearbeiten"></iframe>';document.body.appendChild(ov);
+  const ov=document.createElement('div');ov.id='slpOverlay';ov.innerHTML='<iframe src="slp.html?embed=1" title="Stromlaufplan bearbeiten"></iframe><div id="slpWait">Stromlaufplan wird geladen …</div>';document.body.appendChild(ov);
+  S.slpReady=false;clearTimeout(S.slpTimer);
+  S.slpTimer=setTimeout(()=>{if(S.slpOpen&&!S.slpReady){const w=$('#slpWait');if(w)w.innerHTML='Der Stromlaufplan-Editor reagiert nicht. <button class="btn sm pri" data-act="slpClose">Schließen</button>'}},6000);
 }
-function closeSlp(){const ov=$('#slpOverlay');if(ov)ov.remove();S.slpOpen=null;flush();render()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.slpOpen&&!S.slpReady)closeSlp()});
+function closeSlp(){clearTimeout(S.slpTimer);const ov=$('#slpOverlay');if(ov)ov.remove();S.slpOpen=null;flush();render()}
 window.addEventListener('message',e=>{const m=e.data;if(!m||typeof m.type!=='string'||!m.type.startsWith('slp-')||!S.slpOpen)return;
   const d=S.decls.find(x=>x.id===S.slpOpen.id);if(!d)return;
+  if(m.type==='slp-ready'){S.slpReady=true;const w=$('#slpWait');if(w)w.remove()}
   if(m.type==='slp-ready')e.source.postMessage({type:'slp-load',mode:S.slpOpen.mode,state:d.slp||null,boards:S.slpOpen.mode==='convert'?d.boards:null,ctx:slpCtx(d)},'*');
   if(m.type==='slp-change'){if(!d.slp&&d.alleg)d.alleg.schema=true;d.slp=m.state;d.slpSheets=m.sheets;d.slpCheck=m.check;d.boards=m.boards||[];saveLater('decls',d,600)}
   if(m.type==='slp-done')closeSlp();
