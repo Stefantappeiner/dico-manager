@@ -1,11 +1,7 @@
 name: Windows-EXE bauen
 
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - 'normen.json'
-      - 'README.md'
+  # Einzel-App wird nicht mehr gebaut – läuft als Modul in HTT Büro (Build nur noch von Hand)
   workflow_dispatch:
 
 # Builds nacheinander ausführen, damit die neueste Version auch als "latest" markiert ist
