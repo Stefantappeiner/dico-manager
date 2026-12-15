@@ -1383,6 +1383,13 @@ async function kernSyncDInner(manuell){
   if(S.view!=='editor')render();return true}
  catch(e){k.fehler=String(e&&e.message||e);saveLater('settings',S.company,10);if(manuell)alert('Datenkern-Abgleich fehlgeschlagen:\n'+k.fehler);return false}
  finally{KBUSY=false}}
+/* Aufträge aus dem Angebots-Assistenten / der App-Zentrale abholen (Projekt öffnen) + Lebenszeichen */
+let DAUF=localStorage.getItem('dico-auftrag')||'',DLEBT=0;
+async function dicoAuftrag(){if(!kernOn())return;const pf=KC().pfad;if(Date.now()-DLEBT>25000){DLEBT=Date.now();try{await HTT.status(pf,{app:'dico-manager',lebt:DLEBT})}catch(e){}}
+ try{const a=await kRd(kPj('_auftrag','dico-manager.json'));if(!a||!a.id||a.id===DAUF||Date.now()-(a.zeit||0)>600000)return;DAUF=a.id;localStorage.setItem('dico-auftrag',a.id);
+  if(a.ziel==='projekt'&&a.projekt){closeModal();const d=S.decls.filter(x=>x.projekt===a.projekt).sort((x,y)=>String(y.updated||'').localeCompare(String(x.updated||'')))[0];
+   if(d){go('editor',{curId:d.id});toast('Projekt '+a.projekt+': Erklärung geöffnet')}else{await projFromModal();setTimeout(()=>{try{pfSel(a.projekt)}catch(e){}},400)}}}catch(e){}}
+
 /* Materialliste aus dem Projekt füllen (Artikelstamm aus der App-Zentrale) */
 let MATP=null;
 const ART_GEW={elektro:['a','b'],pv:['a'],industrie:['a','b'],heizung:['c','e'],sanitaer:['d']};
@@ -1617,7 +1624,7 @@ async function pdfSave(d){const W=window.__TAURI__;if(!W||!W.core){doPrint(d);re
  catch(e){if(confirm('PDF konnte nicht direkt gespeichert werden:\n'+e+'\n\nStattdessen den Druckdialog öffnen?'))doPrint(d)}}
 function kStart(){(async()=>{try{const W=window.__TAURI__;if(W&&W.path)KVOR=kPj(await W.path.documentDir(),'HTT-Daten')}catch(e){}
  const zp=await HTT.kernPfad();S.kernZ=zp||'';if(zp&&(!KC().an||KC().pfad!==zp)){setTimeout(async()=>{toast('Datenkern-Ordner aus der App-Zentrale – bitte Vorschau prüfen');await go('kern');const i=$('#kPfad');if(i)i.value=zp;kConnect()},1200);return}
- if(kernOn())await kernSyncD(false);setInterval(()=>kernSyncD(false),300000)})()}
+ if(kernOn())await kernSyncD(false);setInterval(()=>kernSyncD(false),300000);setInterval(dicoAuftrag,4000);setTimeout(dicoAuftrag,2500)})()}
 
 /* ================= Start ================= */
 async function loadAll(){
