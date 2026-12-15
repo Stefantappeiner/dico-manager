@@ -275,7 +275,7 @@ async function download(blob,name){
 
 /* ================= Datenbank (IndexedDB) ================= */
 const STORES=['settings','customers','objects','decls','files'];
-const DB={db:null,
+const IDB={db:null,
   open(){return new Promise((res,rej)=>{const r=indexedDB.open('dico-manager',1);r.onupgradeneeded=()=>{const db=r.result;STORES.forEach(s=>{if(!db.objectStoreNames.contains(s))db.createObjectStore(s,{keyPath:'id'})})};r.onsuccess=()=>{this.db=r.result;res()};r.onerror=()=>rej(r.error)})},
   tx(s,mode,fn){return new Promise((res,rej)=>{const t=this.db.transaction(s,mode);const req=fn(t.objectStore(s));t.oncomplete=()=>res(req&&req.result);t.onerror=()=>rej(t.error)})},
   all(s){return this.tx(s,'readonly',st=>st.getAll())},
@@ -285,6 +285,47 @@ const DB={db:null,
   del(s,id){return this.tx(s,'readwrite',st=>st.delete(id))},
   clear(s){return this.tx(s,'readwrite',st=>st.clear())}
 };
+/* ================= Datei-Speicher (A2): HTT-Daten\dico\daten.json + anhaenge\ ================= */
+const FDB={an:false,ohne:false,dir:'',pfad:'',d:{settings:{},customers:{},objects:{},decls:{}},fn:{},cache:{},schreibt:false,wieder:false,fehler:'',warn:0,
+  F(){return window.__TAURI__.fs},
+  j(...a){return HTT.j(...a)},
+  async open(){},
+  async all(s){if(s==='files'){const r=[];for(const id of Object.keys(this.fn)){const f=await this.get('files',id);if(f)r.push(f)}return r}return Object.values(this.d[s]||{}).map(o=>JSON.parse(JSON.stringify(o)))},
+  async get(s,id){if(s==='files'){if(this.cache[id])return{id,blob:this.cache[id]};const n=this.fn[id];if(!n)return undefined;try{const u8=await this.F().readFile(this.j(this.dir,'anhaenge',n.f));const blob=new Blob([u8],{type:n.t||''});this.cache[id]=blob;return{id,blob}}catch(e){return undefined}}
+    const o=(this.d[s]||{})[id];return o?JSON.parse(JSON.stringify(o)):undefined},
+  put(s,o){(this.d[s]=this.d[s]||{})[o.id]=JSON.parse(JSON.stringify(o));return this.schreiben()},
+  async putRaw(s,o){if(s!=='files')return this.put(s,o);const b=o.blob,ext=((b.name||'').match(/\.[A-Za-z0-9]{1,6}$/)||[''])[0]||({'image/jpeg':'.jpg','image/png':'.png','application/pdf':'.pdf'}[b.type]||'');
+    const nm=String(b.name||'').replace(/\.[A-Za-z0-9]{1,6}$/,'').replace(/[\\/:*?"<>|]+/g,'-').trim().slice(0,60);const f=o.id+(nm?'_'+nm:'')+ext.toLowerCase();
+    const p=this.j(this.dir,'anhaenge',f);try{await this.F().mkdir(this.j(this.dir,'anhaenge'),{recursive:true})}catch(e){}
+    await this.F().writeFile(p+'.tmp',new Uint8Array(await b.arrayBuffer()));await this.F().rename(p+'.tmp',p);
+    this.fn[o.id]={f,t:b.type||''};this.cache[o.id]=b;return this.schreiben()},
+  async del(s,id){if(s==='files'){const n=this.fn[id];delete this.fn[id];delete this.cache[id];if(n){try{await this.F().remove(this.j(this.dir,'anhaenge',n.f))}catch(e){}}}else if(this.d[s])delete this.d[s][id];return this.schreiben()},
+  async clear(s){if(s==='files'){for(const id of Object.keys(this.fn))await this.del('files',id)}else this.d[s]={};return this.schreiben()},
+  text(){return JSON.stringify({app:'dico-manager',version:1,stores:this.d,files:this.fn})},
+  async schreiben(){if(!this.an)return;if(this.schreibt){this.wieder=true;return}this.schreibt=true;
+    try{do{this.wieder=false;const t=this.text();await this.F().writeTextFile(this.pfad+'.tmp',t);await this.F().rename(this.pfad+'.tmp',this.pfad);this.fehler=''}while(this.wieder)}
+    catch(e){this.fehler=String(e&&e.message||e);if(Date.now()-this.warn>10000){this.warn=Date.now();alert('Achtung: Speichern in die Datei fehlgeschlagen:\n'+this.fehler+'\n\nOrdner: '+this.dir+'\nBitte prüfen, ob der Ordner erreichbar ist.')}}
+    finally{this.schreibt=false}},
+  async lesen(){const o=JSON.parse(await this.F().readTextFile(this.pfad));this.d=Object.assign({settings:{},customers:{},objects:{},decls:{}},o.stores||{});this.fn=o.files||{};this.cache={}}
+};
+let DB=IDB;
+// Start: Datenkern aus App-Zentrale (oder in DiCo verbunden) -> Datei-Speicher; erster Start beginnt leer, Einstellungen bleiben
+async function dsStartD(){await IDB.open();if(!TAURI||!window.__TAURI__.fs)return;
+  let kp='';try{kp=await HTT.kernPfad()}catch(e){}
+  let comp=null;try{comp=await IDB.get('settings','company')}catch(e){}
+  if(!kp&&comp&&comp.kern&&comp.kern.an&&comp.kern.pfad)kp=comp.kern.pfad;
+  if(!kp){FDB.ohne=true;return}
+  FDB.dir=HTT.j(kp,'dico');FDB.pfad=HTT.j(FDB.dir,'daten.json');
+  try{if(await FDB.F().exists(FDB.pfad)){await FDB.lesen();FDB.an=true;DB=FDB;dsAufrD();return}
+    try{await FDB.F().mkdir(FDB.dir,{recursive:true})}catch(e){}
+    FDB.d={settings:comp?{company:comp}:{},customers:{},objects:{},decls:{}};FDB.fn={};FDB.an=true;await FDB.schreiben();
+    const soll=FDB.text();let ok=!FDB.fehler;if(ok){try{ok=(await FDB.F().readTextFile(FDB.pfad))===soll}catch(e){ok=false}}
+    if(!ok){FDB.an=false;DB=IDB;alert('Die Umstellung auf den Datei-Speicher hat nicht geklappt – DiCo arbeitet vorerst wie bisher weiter.\n'+(FDB.fehler||'Kontrolle der Datei fehlgeschlagen'));return}
+    DB=FDB;try{localStorage.setItem('dico-a2',today())}catch(e){}
+    setTimeout(()=>alert('Die DiCo-Daten liegen jetzt als Datei im Datenkern:\n'+FDB.pfad+'\n\nDiCo beginnt mit leeren Erklärungen. Firmendaten und Einstellungen wurden übernommen, Kunden und Anlagen kommen aus dem Datenkern.'),400)}
+  catch(e){FDB.an=false;DB=IDB;alert('Datei-Speicher nicht verfügbar:\n'+String(e&&e.message||e)+'\nDiCo arbeitet vorerst wie bisher weiter.')}}
+// alte interne Datenbank bleibt 30 Tage als Reserve, dann wird sie geleert
+async function dsAufrD(){try{const d=localStorage.getItem('dico-a2');if(d&&(Date.now()-new Date(d).getTime())>30*864e5&&!localStorage.getItem('dico-a2-leer')){for(const s of STORES)await IDB.clear(s);localStorage.setItem('dico-a2-leer','1')}}catch(e){}}
 const pending={};
 function saveLater(store,obj,ms=350){if(!store||!obj)return;pending[obj.id]={store,obj};clearTimeout(pending[obj.id].t);pending[obj.id].t=setTimeout(()=>flushOne(obj.id),ms)}
 function flushOne(id){const p=pending[id];if(!p)return;clearTimeout(p.t);delete pending[id];p.obj.updated=Date.now();return DB.put(p.store,p.obj)}
@@ -548,6 +589,7 @@ function vList(){
   const rows=S.decls.filter(declMatches).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.seq-a.seq);
   const noFirm=!S.company.name;
   return `<div class="edhead"><h1>Konformitätserklärungen</h1><div class="spacer"></div>${kernOn()?'<button class="btn" data-act="projFrom">📋 Aus Projekt…</button>':''}<button class="btn pri" data-act="newDecl">+ Neue Erklärung</button></div>
+  ${TAURI&&FDB.ohne?`<div class="card" style="border-color:#f0c36d;background:#fffaf0">⚠️ <b>Kein Datenkern eingestellt</b> – die Daten liegen nur im internen Programmspeicher. Bitte in der App-Zentrale den Datenkern-Ordner einstellen.</div>`:''}
   ${noFirm?`<div class="card" style="border-color:#f0c36d;background:#fffaf0">Bitte zuerst die <a href="#" data-nav="company">Firmendaten</a> ausfüllen (Name, Handelskammer-Nr., Logo, Unterschrift).</div>`:''}
   <div class="stats">
     <div class="stat"><b>${S.decls.length}</b><span>Erklärungen gesamt</span></div>
@@ -1633,7 +1675,7 @@ async function loadAll(){
   S.customers=await DB.all('customers');S.objects=await DB.all('objects');S.decls=await DB.all('decls');
 }
 (async()=>{
-  try{await DB.open();await loadAll();if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{})}
+  try{await dsStartD();await DB.open();await loadAll();if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{})}
   catch(e){document.getElementById('main').innerHTML='<div class="card">Fehler beim Öffnen der Datenbank: '+esc(e.message)+'</div>';return}
   render();kStart();
   if(TAURI&&TAURI.app){try{S.version=await TAURI.app.getVersion();$('#appVer').textContent='Version '+S.version}catch(_){}}
