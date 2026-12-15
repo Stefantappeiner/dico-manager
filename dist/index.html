@@ -430,6 +430,7 @@ function onField(e){
   if(el.dataset.f==='customerId'&&String(v).startsWith('k:')){if(e.type!=='change')return;kCustFrom(String(v).slice(2)).then(c=>{if(c){o.customerId=c.id;o.objectId='';saveLater(store,o);rerender();toast('Kunde „'+c.name+'“ aus dem Datenkern übernommen')}});return}
   setPath(o,el.dataset.f,v);
   if(scEl.dataset.scope.startsWith('c:')&&e.type==='change')kAfterCustEdit(o);
+  if(scEl.dataset.scope.startsWith('c:')&&e.type==='change'&&['name','tax','city'].includes(el.dataset.f))setTimeout(()=>custDubPruef(o),50);
   if(scEl.dataset.scope==='decl'&&o.projekt&&['status','nr','date','gewerke','respTech'].includes(el.dataset.f))kDicoBald();
   if(el.dataset.f==='gewerke'&&scEl.dataset.scope==='decl'){const c=S.company,known=['',c.resp,c.resp2];if(known.includes(o.respTech||''))o.respTech=pickResp(o.gewerke);if(known.includes(o.mess.tester||''))o.mess.tester=pickResp(o.gewerke)}
   if(el.dataset.f==='status'&&e.type==='change')onStatusChange(o);
@@ -967,8 +968,21 @@ function openQuickCustomer(){
    <div class="grid" style="grid-template-columns:repeat(3,1fr)">${inp('olabel','Bezeichnung (z. B. Wohnung Top 5)',S.tmp,{cls:'full'})}${inp('ostreet','Straße (falls abweichend)',S.tmp)}${inp('onr','Nr.',S.tmp)}${inp('ocomune','Gemeinde (falls abweichend)',S.tmp)}</div></div>
    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" data-act="closeModal">Abbrechen</button><button class="btn pri" data-act="quickSave">Anlegen &amp; übernehmen</button></div>`);
 }
+/* Doppelte Kunden erkennen: gleiche MwSt-/Steuernr. oder gleicher Name (Wortreihenfolge egal) am selben Ort */
+const DUB_FORM=/^(srl|snc|sas|spa|gmbh|kg|og|ohg|ag|sa|ss|di|des|der|die|das|und|e|&|co)$/;
+const dubName=n=>String(n||'').toLowerCase().replace(/s\.r\.l\.|s\.n\.c\.|s\.a\.s\.|s\.p\.a\./g,' ').split(/[^a-zäöüßàèéìòù0-9]+/).filter(w=>w&&!DUB_FORM.test(w)).sort().join(' ');
+const dubOrt=o=>String(o||'').toLowerCase().split(/[\s\/-]+/)[0];
+function custDublette(c,selfId){const t=String(c.tax||'').toUpperCase().replace(/[\s.]/g,'').replace(/^IT/,''),n=dubName(c.name),ort=dubOrt(c.city);
+  return S.customers.find(k=>k.id!==selfId&&((t.length>=8&&String(k.tax||'').toUpperCase().replace(/[\s.]/g,'').replace(/^IT/,'')===t)||(n.length>=4&&n!=='neuer kunde'&&dubName(k.name)===n&&(!ort||!k.city||dubOrt(k.city)===ort))))}
+const DUB_OK=new Set();
+async function custDubPruef(c){if(!c||c.kid||DUB_OK.has(c.id)||!custById(c.id))return;const dup=custDublette(c,c.id);if(!dup)return;
+  const frei=!S.decls.some(d=>d.customerId===c.id);
+  if(confirm(`„${dup.name}“${dup.city?', '+dup.city:''} gibt es schon.\n\nOK = zu diesem Kunden wechseln${frei?' (der neue Eintrag wird entfernt)':''}\nAbbrechen = trotzdem als eigenen Kunden behalten`)){
+    if(frei){for(const o of S.objects.filter(o=>o.customerId===c.id))await DB.del('objects',o.id);S.objects=S.objects.filter(o=>o.customerId!==c.id);S.customers=S.customers.filter(x=>x.id!==c.id);if(pending[c.id]){clearTimeout(pending[c.id].t);delete pending[c.id]}await DB.del('customers',c.id)}
+    S.custSel=dup.id;render();toast('Bestehender Kunde gewählt')}else DUB_OK.add(c.id)}
 async function quickSave(){
   const t=S.tmp;if(!t.name.trim()){alert('Bitte Namen eingeben');return}
+  {const dup=custDublette({name:t.name,tax:t.tax,city:t.city});if(dup&&confirm(`„${dup.name}“${dup.city?', '+dup.city:''} gibt es schon.\n\nOK = diesen Kunden nehmen\nAbbrechen = trotzdem neu anlegen`)){const d=cur();d.customerId=dup.id;const ob=S.objects.find(o=>o.customerId===dup.id);d.objectId=ob?ob.id:'';saveLater('decls',d);closeModal();render();toast('Bestehender Kunde übernommen');return}}
   const c={id:uid(),name:t.name.trim(),street:t.street,zip:t.zip,city:t.city,prov:t.prov,tax:t.tax,phone:t.phone,email:'',notes:''};
   const sm=t.street.match(/^(.*?)[\s,]+(\d+\S*)$/);
   const o={id:uid(),customerId:c.id,label:t.olabel,comune:t.objSame||!t.ocomune?t.city:t.ocomune,prov:t.prov,street:t.objSame||!t.ostreet?(sm?sm[1]:t.street):t.ostreet,nr:t.objSame||!t.ostreet?(sm?sm[2]:''):t.onr,scala:'',piano:'',interno:'',owner:c.name,usage:'civ',kataster:''};
