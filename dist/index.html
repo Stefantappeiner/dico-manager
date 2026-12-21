@@ -225,7 +225,7 @@ const ALLEG = [
   ['certificato','Kopie der Bescheinigung über die technisch-beruflichen Voraussetzungen','copia del certificato di riconoscimento dei requisiti tecnico-professionali'],
   ['nonnorm','Konformitätsbescheinigung für nicht genormte Materialien oder Systeme','attestazione di conformità per impianto realizzato con materiali o sistemi non normalizzati']
 ];
-const ATT_CAT = {progetto:'Projekt',relazione:'Materialbericht / Datenblätter',schema:'Schaltschema / Plan',precedenti:'Frühere DiCo',certificato:'Kammerauszug / Befähigung',nonnorm:'Nicht genormte Materialien',mess:'Messprotokoll (extern)',foto:'Foto',sonst:'Sonstiges'};
+const ATT_CAT = {progetto:'Projekt',relazione:'Materialbericht / Datenblätter',schema:'Schema / Plan',precedenti:'Frühere DiCo',certificato:'Kammerauszug / Befähigung',nonnorm:'Nicht genormte Materialien',mess:'Messprotokoll (extern)',foto:'Foto',sonst:'Sonstiges'};
 const GAS = [['','–'],['metano','Erdgas, Netz (1./2. Familie) / gas canalizzato'],['gpl_mob','Flüssiggas aus ortsbeweglichen Behältern / GPL da recipienti mobili'],['gpl_fix','Flüssiggas aus festem Tank / GPL da serbatoio fisso']];
 const STATUS = [['entwurf','Entwurf'],['abgeschlossen','Abgeschlossen'],['storniert','Storniert']];
 const VISUAL = [
@@ -521,11 +521,16 @@ async function act(name,ds,ev,el){
   if(name==='slpEmpty'){openSlp(d,'empty');return}
   if(name==='slpConvert'){openSlp(d,'convert');return}
   if(name==='slpSheet'){S.slpSheet=+ds.i;render();return}
+  if(name==='hydElektro'){S.schemaElektro=true;render();return}
+  if(name==='hydVermerk'){const P=(KD.projekte||[]).find(x=>x.id===d.projekt),H=P&&P.hydraulik;if(!H)return;d.alleg=d.alleg||{};d.alleg.schema=true;d.allegRef=d.allegRef||{};d.allegRef.schema=`Hydraulikschema ${String(H.datei||'').split(/[\\/]/).pop()}${H.rev?' Rev. '+H.rev:''} (Projekt ${P.id})`.trim();saveLater('decls',d);render();toast('Als Pflichtanlage vermerkt');return}
+  if(name==='hydOpen'){if(!d.projekt){toast('Die Erklärung ist keinem Projekt zugeordnet');return}const a={ziel:'projekt',projekt:d.projekt};
+   try{if(window.HTT_BUERO&&window.HTT_BUERO.zeige){window.HTT_BUERO.zeige('hydraulikschema',a);return}}catch(e){}
+   if(kernOn()){try{const dir=kPj(KC().pfad,'_auftrag');if(!(await kEx(dir)))await KF().mkdir(dir,{recursive:true});await kWr('_auftrag\\hydraulikschema.json',{id:uid(),...a,von:'dico-manager',zeit:Date.now()});toast('Das Hydraulikschema öffnet Projekt '+d.projekt+' beim nächsten Start')}catch(e){toast('Hydraulikschema konnte nicht angesprochen werden')}}else toast('Dafür muss der Datenkern verbunden sein');return}
   switch(name){
   /* Erklärungen */
   case 'newDecl':{const nd=newDecl();S.decls.push(nd);await DB.put('decls',nd);go('editor',{curId:nd.id,tab:'allg'});break}
   case 'open':go('editor',{curId:ds.id,tab:S.curId===ds.id?S.tab:'allg'});break;
-  case 'tab':await flush();S.tab=ds.tab;render();break;
+  case 'tab':await flush();S.tab=ds.tab;S.schemaElektro=false;render();break;
   case 'dup':{await flush();const src=S.decls.find(x=>x.id===ds.id)||d;const nd=JSON.parse(JSON.stringify(src));const base=newDecl(src.gewerke[0]);
     Object.assign(nd,{id:base.id,year:base.year,seq:base.seq,numG:base.numG,nr:base.nr,date:today(),status:'entwurf',attachments:[],snap:null,created:Date.now(),projekt:''});
     S.decls.push(nd);await DB.put('decls',nd);toast('Kopie '+nd.nr+' erstellt (ohne Anhänge)');go('editor',{curId:nd.id,tab:'allg'});break}
@@ -550,11 +555,11 @@ async function act(name,ds,ev,el){
   case 'quickCust':openQuickCustomer();break;
   case 'quickSave':await quickSave();break;
   /* Material */
-  case 'matAdd':d.materials.push({name:'',maker:'',type:'',qty:'',mark:''});saveLater('decls',d);render();break;
+  case 'matAdd':d.materials.push({name:'',maker:'',type:'',qty:'',unit:'',mark:''});saveLater('decls',d);render();break;
   case 'matProj':await matAusProjekt();break;
-   case 'matProjOk':{if(!MATP)break;let n=0;document.querySelectorAll('.mpChk:checked').forEach(c=>{const r=MATP[+c.dataset.i];if(r){d.materials.push({name:r.name,maker:r.maker,type:r.type,qty:r.qty,mark:r.mark});n++}});MATP=null;saveLater('decls',d);closeModal();render();toast(n+' Zeile(n) übernommen');break}
+   case 'matProjOk':{if(!MATP)break;let n=0;document.querySelectorAll('.mpChk:checked').forEach(c=>{const r=MATP[+c.dataset.i];if(r){{const [q,u]=qtySplit(r.qty);d.materials.push({name:r.name,maker:r.maker,type:r.type,qty:q,unit:u,mark:r.mark})}n++}});MATP=null;saveLater('decls',d);closeModal();render();toast(n+' Zeile(n) übernommen');break}
    case 'matDel':d.materials.splice(+ds.i,1);saveLater('decls',d);render();break;
-  case 'matPreset':{(MAT_PRESET[ds.g]||[]).forEach(([name,maker,type,mark])=>d.materials.push({name,maker,type,qty:'',mark}));saveLater('decls',d);render();break}
+  case 'matPreset':{(MAT_PRESET[ds.g]||[]).forEach(([name,maker,type,mark])=>d.materials.push({name,maker,type,qty:'',unit:'',mark}));saveLater('decls',d);render();break}
   /* Messprotokoll */
   case 'mrowAdd':d.mess.elec.rows.push({circ:'',dev:'',mm2:'',cont:'',riso:'',idn:'',trip:'',zs:'',note:''});saveLater('decls',d);render();break;
   case 'mrowDel':d.mess.elec.rows.splice(+ds.i,1);saveLater('decls',d);render();break;
@@ -683,7 +688,7 @@ function vEditor(){
     <button class="btn" data-act="dup" data-id="${d.id}">Duplizieren</button>
     ${window.__TAURI__&&window.__TAURI__.core?`<button class="btn pri" data-act="pdfSave" data-id="${d.id}">📄 PDF auf Desktop</button><button class="btn" data-act="print" data-id="${d.id}">Drucken</button>`:`<button class="btn pri" data-act="print" data-id="${d.id}">PDF / Drucken</button>`}</div>
   ${locked?`<div class="lock">🔒 Diese Erklärung ist abgeschlossen und gesperrt. Kunden-, Firmen- und Technikerdaten samt Unterschrift sind eingefroren. Für eine Korrektur: „Duplizieren“ (neue Nummer) – oder in begründeten Fällen <button class="btn sm" data-act="unlock">Entsperren …</button></div>`:''}${(d.log||[]).length?`<div class="hint" style="margin:-4px 0 8px">${d.log.map(l=>`${new Date(l.t).toLocaleString('de-DE')}: ${esc(l.txt)}`).join(' · ')}</div>`:''}
-  <div class="tabs">${TABS.map(([k,t])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-tab="${k}">${t}${tabBadge(d,k)}</button>`).join('')}</div>
+  <div class="tabs">${TABS.map(([k,t])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-tab="${k}">${k==='schema'&&istHyd(d)?'Hydraulikschema':t}${tabBadge(d,k)}</button>`).join('')}</div>
   <div data-scope="decl"><fieldset ${locked&&S.tab!=='prev'?'disabled':''}>${tabFn(d)}</fieldset></div>`;
 }
 function tabBadge(d,k){
@@ -770,12 +775,15 @@ function tErkl(d){
   </div>`;
 }
 
-function tMat(d){
+// Menge und Einheit getrennt (früher in einem Feld „qty“, z. B. „5 Stk“)
+function qtySplit(v){const m=String(v==null?'':v).trim().match(/^([\d.,]+)\s*(.*)$/);return m?[m[1],m[2].trim()]:[String(v==null?'':v).trim(),'']}
+function matMig(d){(d.materials||[]).forEach(m=>{if(m.unit==null){const [q,u]=qtySplit(m.qty);m.qty=q;m.unit=u}})}
+function tMat(d){matMig(d);
   return `<div class="card"><div class="row"><h3 style="margin:0">Bericht über die verwendeten Materialien</h3><div class="spacer"></div>
    ${d.projekt&&kernOn()?`<button class="btn sm pri" data-act="matProj">📋 Aus Projekt ${esc(d.projekt)} füllen</button>`:''}${Object.keys(MAT_PRESET).map(g=>`<button class="btn sm" data-act="matPreset" data-g="${g}">+ Vorlage ${GEW[g].s}</button>`).join('')}</div>
    <p class="hint">Relazione con tipologie dei materiali utilizzati – wird als Anlage gedruckt.</p>
-   ${d.materials.length?`<table class="t"><thead><tr><th>#</th><th>Material / Komponente</th><th>Hersteller</th><th>Typ / Artikel</th><th>Menge</th><th>Kennzeichnung / Norm</th><th></th></tr></thead><tbody>
-   ${d.materials.map((m,i)=>`<tr><td>${i+1}</td><td>${cell(`materials.${i}.name`,d)}</td><td>${cell(`materials.${i}.maker`,d)}</td><td>${cell(`materials.${i}.type`,d)}</td><td>${cell(`materials.${i}.qty`,d,{w:70})}</td><td>${cell(`materials.${i}.mark`,d)}</td><td><button class="btn sm del" data-act="matDel" data-i="${i}">✕</button></td></tr>`).join('')}
+   ${d.materials.length?`<table class="t"><thead><tr><th>#</th><th>Material / Komponente</th><th>Hersteller</th><th>Typ / Artikel</th><th>Menge</th><th>Einheit</th><th>Kennzeichnung / Norm</th><th></th></tr></thead><tbody>
+   ${d.materials.map((m,i)=>`<tr><td>${i+1}</td><td>${cell(`materials.${i}.name`,d)}</td><td>${cell(`materials.${i}.maker`,d)}</td><td>${cell(`materials.${i}.type`,d)}</td><td>${cell(`materials.${i}.qty`,d,{w:60})}</td><td>${cell(`materials.${i}.unit`,d,{w:55})}</td><td>${cell(`materials.${i}.mark`,d)}</td><td><button class="btn sm del" data-act="matDel" data-i="${i}">✕</button></td></tr>`).join('')}
    </tbody></table>`:'<div class="empty">Noch keine Materialien – Vorlage wählen oder Position hinzufügen.</div>'}
    <button class="btn sm" data-act="matAdd" style="margin-top:8px">+ Position</button></div>`;
 }
@@ -872,15 +880,32 @@ const svgImg=(svg,st='')=>`<img alt="Planblatt" src="data:image/svg+xml;charset=
 function slpCtx(d){const c=custById(d.customerId),o=objById(d.objectId);
   const adr=o?[[o.street,o.nr].filter(Boolean).join(' '),o.comune].filter(Boolean).join(', '):c?[c.street,[c.zip,c.city].filter(Boolean).join(' ')].filter(Boolean).join(', '):'';
   return {nr:d.nr,kunde:c?.name||'',adresse:adr,anlage:o?.label||'',firma:S.company.name||'',ersteller:d.respTech||pickResp(d.gewerke)||(techs()[0]||{}).name||'',datum:d.date||today(),sprache:S.company.lang==='it'?'it':'de',locked:d.status==='abgeschlossen'}}
-function openSlp(d,mode){
+async function openSlp(d,mode){
   if(d.status==='abgeschlossen'){toast('Die Erklärung ist abgeschlossen.');return}
+  if(mode==='edit')await slpVonDatei(d);
   S.slpOpen={id:d.id,mode};
   const ov=document.createElement('div');ov.id='slpOverlay';ov.innerHTML='<iframe src="slp.html?embed=1" title="Stromlaufplan bearbeiten"></iframe><div id="slpWait">Stromlaufplan wird geladen …</div>';document.body.appendChild(ov);
   S.slpReady=false;clearTimeout(S.slpTimer);
   S.slpTimer=setTimeout(()=>{if(S.slpOpen&&!S.slpReady){const w=$('#slpWait');if(w)w.innerHTML='Der Stromlaufplan-Editor reagiert nicht. <button class="btn sm pri" data-act="slpClose">Schließen</button>'}},6000);
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.slpOpen&&!S.slpReady)closeSlp()});
-function closeSlp(){clearTimeout(S.slpTimer);const ov=$('#slpOverlay');if(ov)ov.remove();S.slpOpen=null;flush();render()}
+function closeSlp(){clearTimeout(S.slpTimer);const ov=$('#slpOverlay');if(ov)ov.remove();const d=S.slpOpen&&S.decls.find(x=>x.id===S.slpOpen.id);S.slpOpen=null;flush();render();if(d)slpInsProjekt(d).then(()=>{if(d.projekt&&typeof kDicoBald==='function')kDicoBald()})}
+// Stromlaufplan der Erklärung als .slp-Datei in den Projektordner legen und im Stromlaufplan-Verzeichnis melden → im Projekt sichtbar und im Stromlaufplan-Modul zu öffnen
+const slpHash=t=>{let h=0;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))|0;return h};
+async function slpInsProjekt(d){if(!d||!d.slp||!d.projekt||!kernOn())return;try{
+ const dir=kPj(KC().pfad,'Projekte',d.projekt);if(!(await kEx(dir)))await KF().mkdir(dir,{recursive:true});
+ const pfad=kPj(dir,`Stromlaufplan DiCo ${String(d.nr||'Entwurf').replace(/[\\/:*?"<>|]/g,'-')}.slp`),txt=JSON.stringify(d.slp,null,1);
+ if(!d.slpDatei||d.slpDatei.pfad!==pfad||d.slpDatei.h!==slpHash(txt)||!(await kEx(pfad)))await KF().writeTextFile(pfad,txt);
+ d.slpDatei={pfad,h:slpHash(txt)};saveLater('decls',d);
+ const sd=kPj(KC().pfad,'stromlaufplan');if(!(await kEx(sd)))await KF().mkdir(sd,{recursive:true});
+ const o=(await kRd('stromlaufplan\\plaene.json'))||{app:'stromlaufplan',eintraege:[]};const c=custById(d.customerId),ob=objById(d.objectId);
+ o.eintraege=(o.eintraege||[]).filter(x=>x.pfad!==pfad&&!(x.quelle==='dico'&&x.dico===d.id));
+ o.eintraege.unshift({pfad,kunde:c?.name||'',anlage:(ob&&ob.label)||'Stromlaufplan aus DiCo',planNr:d.nr||'',pnr:d.projekt,datum:today(),quelle:'dico',dico:d.id});o.eintraege=o.eintraege.slice(0,500);o.geaendert=kNowI();
+ await kWr('stromlaufplan\\plaene.json',o)}catch(e){console.warn('Stromlaufplan ins Projekt',e)}}
+// Wurde der Plan inzwischen im Stromlaufplan-Modul geändert? Dann diese Fassung übernehmen
+async function slpVonDatei(d){if(!d||!d.slpDatei||!kernOn())return;try{if(!(await kEx(d.slpDatei.pfad)))return;const txt=await KF().readTextFile(d.slpDatei.pfad);
+ if(slpHash(txt)===d.slpDatei.h||txt===JSON.stringify(d.slp,null,1))return;const st=JSON.parse(txt);if(!st.kreise||!st.netz)return;
+ if(confirm('Der Stromlaufplan dieser Erklärung wurde im Stromlaufplan-Modul geändert. Diese neuere Fassung übernehmen?')){d.slp=st;d.slpDatei.h=slpHash(txt);saveLater('decls',d)}}catch(e){}}
 window.addEventListener('message',e=>{const m=e.data;if(!m||typeof m.type!=='string'||!m.type.startsWith('slp-')||!S.slpOpen)return;
   const d=S.decls.find(x=>x.id===S.slpOpen.id);if(!d)return;
   if(m.type==='slp-ready'){S.slpReady=true;const w=$('#slpWait');if(w)w.remove()}
@@ -888,7 +913,19 @@ window.addEventListener('message',e=>{const m=e.data;if(!m||typeof m.type!=='str
   if(m.type==='slp-change'){if(!d.slp&&d.alleg)d.alleg.schema=true;d.slp=m.state;d.slpSheets=m.sheets;d.slpCheck=m.check;d.boards=m.boards||[];saveLater('decls',d,600)}
   if(m.type==='slp-done')closeSlp();
 });
-function tSchema(d){
+// Erklärung nur für Heizung/Klima, Sanitär oder Gas (ohne Elektro) → Hydraulikschema statt Schaltschema
+const istHyd=d=>!(d.gewerke||[]).some(g=>g==='a'||g==='b')&&(d.gewerke||[]).some(g=>['c','d','e'].includes(g));
+function tHyd(d){const P=d.projekt&&(KD.projekte||[]).find(x=>x.id===d.projekt),H=P&&P.hydraulik,locked=d.status==='abgeschlossen';
+ const ref=H?`Hydraulikschema ${String(H.datei||'').split(/[\\/]/).pop()}${H.rev?' Rev. '+H.rev:''} (Projekt ${P.id})`:'';const vermerkt=!!(d.alleg&&d.alleg.schema&&d.allegRef&&d.allegRef.schema);
+ return `<div class="card"><div class="row" style="align-items:center"><h3 style="margin:0">💧 Hydraulikschema</h3><div class="spacer"></div>
+   ${d.projekt?`<button class="btn pri" data-act="hydOpen">${H?'Hydraulikschema öffnen':'Hydraulikschema anlegen / zuordnen'}</button>`:''}</div>
+  ${H?`<p style="margin:10px 0 4px"><b>${esc(String(H.datei||'').split(/[\\/]/).pop())}</b>${H.rev?' · Rev. '+esc(H.rev):''}${H.datum?' · '+esc(fmtD(String(H.datum).slice(0,10))):''}${(H.material||[]).length?' · '+H.material.length+' Materialzeilen':''}</p>
+   <p class="hint" style="margin:0 0 10px">Das Schema gehört zu Projekt ${esc(P.id)}. Als Pflichtanlage „Schema“ wird es in der Erklärung mit Name und Revision genannt; das PDF des Schemas kannst du unter „Anhänge“ (Kategorie „Schema / Plan“) beilegen.</p>
+   <div class="row">${vermerkt?`<span class="badge g">✓ als Anlage vermerkt: ${esc(d.allegRef.schema)}</span>`:`<button class="btn" data-act="hydVermerk" ${locked?'disabled':''}>Als Pflichtanlage „Schema“ vermerken</button>`}</div>`
+  :d.projekt?`<p class="hint" style="margin:10px 0 0">Mit Projekt ${esc(d.projekt)} ist noch kein Hydraulikschema verbunden. „Hydraulikschema anlegen / zuordnen“ öffnet das Hydraulikschema beim Projekt.</p>`
+  :`<p class="hint" style="margin:10px 0 0">Diese Erklärung ist keinem Projekt zugeordnet. Das Hydraulikschema bitte unter „Anhänge“ (Kategorie „Schema / Plan“) als PDF beilegen.</p>`}</div>
+  <p class="hint">Wird für diese Anlage doch ein Elektro-Schaltplan gebraucht (z. B. Wärmepumpe): <a href="#" data-act="hydElektro">Stromlaufplan anzeigen</a></p>`}
+function tSchema(d){if(istHyd(d)&&!S.schemaElektro)return tHyd(d);
   const locked=d.status==='abgeschlossen';
   if(!d.slp){
     if(d.boards.length&&d.slpVorschlag)return `<div class="card"><h3 style="margin-top:0">Schaltschema-Vorschlag aus Projekt ${esc(d.slpVorschlag)}</h3>
@@ -1175,10 +1212,10 @@ async function buildPrint(d){
   let annexNo=0;
   const sub=(de,it)=>{const letter=String.fromCharCode(65+annexNo++);return `${head}<div class="annex"><div class="al">${L('Anlage','Allegato')} ${letter}</div><div><div class="at">${L(de,it)}</div><div class="as">${L('zur Konformitätserklärung Nr.','alla dichiarazione di conformità n.')} ${esc(d.nr)} ${L('vom','del')} ${fmtD(d.date)}</div></div></div>`};
   /* Materialliste */
-  if(d.materials.length){
+  if(d.materials.length){matMig(d);
     pages.push(sub('Bericht über die verwendeten Materialien','Relazione con tipologie dei materiali utilizzati')+
-     `<table class="dt"><thead><tr><th>#</th><th>${L('Material / Komponente','Materiale / componente')}</th><th>${L('Hersteller','Produttore')}</th><th>${L('Typ','Tipo')}</th><th>${L('Menge','Q.tà')}</th><th>${L('Kennzeichnung / Norm','Marcatura / norma')}</th></tr></thead><tbody>
-     ${d.materials.map((m,i)=>`<tr><td>${i+1}</td><td>${esc(m.name)}</td><td>${esc(m.maker)}</td><td>${esc(m.type)}</td><td>${esc(m.qty)}</td><td>${esc(m.mark)}</td></tr>`).join('')}</tbody></table>
+     `<table class="dt"><thead><tr><th>#</th><th>${L('Material / Komponente','Materiale / componente')}</th><th>${L('Hersteller','Produttore')}</th><th>${L('Typ','Tipo')}</th><th>${L('Menge','Q.tà')}</th><th>${L('Einheit','U.M.')}</th><th>${L('Kennzeichnung / Norm','Marcatura / norma')}</th></tr></thead><tbody>
+     ${d.materials.map((m,i)=>`<tr><td>${i+1}</td><td>${esc(m.name)}</td><td>${esc(m.maker)}</td><td>${esc(m.type)}</td><td style="text-align:right">${esc(m.qty)}</td><td>${esc(m.unit||'')}</td><td>${esc(m.mark)}</td></tr>`).join('')}</tbody></table>
      <p>${L('Alle verwendeten Materialien und Komponenten entsprechen den geltenden Normen, sind – sofern vorgeschrieben – CE-gekennzeichnet und für den Installationsort geeignet.','Tutti i materiali e componenti utilizzati sono conformi alle norme vigenti, provvisti – ove prescritto – di marcatura CE e adatti al luogo di installazione.')}</p>`);
   }
   /* Messprotokoll */
@@ -1547,8 +1584,8 @@ async function matAusProjekt(){const d=cur();if(!d||!d.projekt||!kernOn())return
  MATP=rows;
  openModal(`<h2 style="margin-top:0">📋 Materialliste aus Projekt ${esc(P.id)}</h2>
   <p class="hint">Quelle: ${bau?'<b>auf die Baustelle gebuchtes Material</b> (Lager)':'<b>Positionen aus dem Angebot</b> (noch nichts auf die Baustelle gebucht)'}${rows.some(r=>r.hs)?' + Materialliste aus dem Hydraulikschema':''}. Hersteller, Typ und Norm kommen aus dem Artikelstamm (HTT Büro). Angehakte Zeilen werden angehängt, bestehende bleiben.</p>
-  <table class="t"><thead><tr><th></th><th>Material</th><th>Hersteller</th><th>Typ</th><th>Menge</th><th>Kennzeichnung / Norm</th><th></th></tr></thead><tbody>
-  ${rows.map((r,i)=>`<tr><td><input type="checkbox" class="mpChk" data-i="${i}" ${r.on?'checked':''}></td><td>${esc(r.name)}</td><td>${esc(r.maker)}</td><td>${esc(r.type)}</td><td>${esc(r.qty)}</td><td>${esc(r.mark)}</td><td class="hint">${esc(r.hint||'')}</td></tr>`).join('')}</tbody></table>
+  <table class="t"><thead><tr><th></th><th>Material</th><th>Hersteller</th><th>Typ</th><th>Menge</th><th>Einheit</th><th>Kennzeichnung / Norm</th><th></th></tr></thead><tbody>
+  ${rows.map((r,i)=>`<tr><td><input type="checkbox" class="mpChk" data-i="${i}" ${r.on?'checked':''}></td><td>${esc(r.name)}</td><td>${esc(r.maker)}</td><td>${esc(r.type)}</td><td style="text-align:right">${esc(qtySplit(r.qty)[0])}</td><td>${esc(qtySplit(r.qty)[1])}</td><td>${esc(r.mark)}</td><td class="hint">${esc(r.hint||'')}</td></tr>`).join('')}</tbody></table>
   <div class="row" style="margin-top:12px"><div class="spacer"></div><button class="btn" onclick="closeModal()">Abbrechen</button><button class="btn pri" data-act="matProjOk">Übernehmen</button></div>`)}
 
 /* Anlagenstandorte: Datenkern (standorte.json) ↔ DiCo-Objekte */
@@ -1600,7 +1637,7 @@ async function objInKern(o){const c=custById(o.customerId);if(!kernOn()||!c||!c.
   s.dicoIds=[...new Set([...(s.dicoIds||[]),o.id])];s.geaendert=kNowI();s.von='dico-manager';f.geaendert=kNowI();await kWr('standorte.json',f);o.sid=s.id;o.sidGone=false;KD.std=f.eintraege.filter(x=>!x.geloescht)});
   await DB.put('objects',o);kLog(`Objekt „${o.label||o.street}“ als ${o.sid} in den Datenkern übernommen.`);toast('🔗 Standort '+o.sid+' im Datenkern');render()}
  catch(e){alert('Übernahme fehlgeschlagen:\n'+(e.message||e))}}
-function dicoEintrag(d){return{nr:d.nr,datum:d.date,gewerke:d.gewerke.slice(),status:d.status,techniker:d.respTech||''}}
+function dicoEintrag(d){const e={nr:d.nr,datum:d.date,gewerke:d.gewerke.slice(),status:d.status,techniker:d.respTech||''};if(d.slp){e.slp=(d.slpSheets||[]).length||1;if(d.slpDatei)e.slpDatei=d.slpDatei.pfad}return e}
 async function kDicoProjekte(pf){if(!pf&&kernOn())return HTT.sperre(KC().pfad,()=>kDicoProjekteInner(null));return kDicoProjekteInner(pf)}
 async function kDicoProjekteInner(pf){
  pf=pf||(await kRd('projekte.json'));if(!pf)return;let dirty=false;const by={};
@@ -1768,7 +1805,7 @@ async function pfMake(){const {P,b,sv}=PF;const gs=pfGewSel();if(!gs.length){toa
   const d=newDecl(grp[0]);d.gewerke=grp.slice();d.projekt=P.id;d.art=art;d.customerId=c?c.id:'';d.objectId=o?o.id:'';
   d.desc=[P.titel,arbeiten?'Hauptarbeiten: '+arbeiten:''].filter(Boolean).join('. ').slice(0,600);
   d.norms=[...new Set(grp)].map(g=>S.company.norms?.[g]||NORM_DEF[g]).join('; ');d.respTech=tech||pickResp(grp);d.mess.tester=d.respTech;d.alleg.schema=grp.includes('a')&&!!sch;
-  if(mat)d.materials=(P.positionen||[]).filter(p=>POS_GEW(p).some(g=>grp.includes(g))).map(p=>({name:p.n,maker:'',type:'',qty:`${String(p.menge).replace('.',',')} ${p.e||''}`.trim(),mark:''}));
+  if(mat)d.materials=(P.positionen||[]).filter(p=>POS_GEW(p).some(g=>grp.includes(g))).map(p=>({name:p.n,maker:'',type:'',qty:String(p.menge).replace('.',','),unit:p.e||'',mark:''}));
   if(sch&&sv&&grp.includes('a')){d.boards=[JSON.parse(JSON.stringify(sv.board))];ensureIds(d);d.slpVorschlag=P.id;if(me){d.mess.elec.rows=circuitsFromBoards(d);d.mess.elec.on=true}}
   const pr=[];if(mh&&grp.includes('c')){const n=Math.max(1,(P.positionen||[]).filter(p=>p.ref==='PH04').reduce((s,p)=>s+(+p.menge||0),0));for(let i=1;i<=n;i++)pr.push({sect:'Heizkreis '+i,medium:'Wasser',ptest:'',dur:'',p0:'',p1:'',maxDrop:''})}
   if(ms&&grp.includes('d'))pr.push({sect:'Trinkwasserleitung kalt/warm',medium:'Wasser',ptest:'',dur:'',p0:'',p1:'',maxDrop:''});
