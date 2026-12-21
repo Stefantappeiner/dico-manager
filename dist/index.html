@@ -522,6 +522,11 @@ async function act(name,ds,ev,el){
   if(name==='slpConvert'){openSlp(d,'convert');return}
   if(name==='slpSheet'){S.slpSheet=+ds.i;render();return}
   if(name==='hydElektro'){S.schemaElektro=true;render();return}
+  if(name==='naechsteOeffnen'){closeModal();await flush();S.curId=ds.id;S.view='editor';S.tab='allg';render();return}
+  if(name==='naechsteAnlegen'){closeModal();const da=S.decls.filter(x=>x.projekt===ds.p&&x.status!=='storniert'),cov=new Set(da.flatMap(x=>x.gewerke||[]));PF_AUTO=[];let neu=[];
+   try{pfSel(ds.p);document.querySelectorAll('.pfG').forEach(x=>{if(cov.has(x.value))x.checked=false});if(pfGewSel().length){await pfMake();neu=PF_AUTO.slice()}}finally{PF_AUTO=null;closeModal()}
+   if(neu.length){try{await kDicoProjekte()}catch(e){}S.curId=neu[0].id;S.view='editor';S.tab='allg';render();toast('Entwurf '+neu.map(x=>x.nr).join(', ')+' angelegt')}return}
+  if(name==='mpAlle'||name==='mpKeine'||name==='mpWichtig'){document.querySelectorAll('.mpChk').forEach(c=>{const r=MATP&&MATP[+c.dataset.i];if(!r)return;c.checked=name==='mpAlle'?r.hint!=='schon in der Liste':name==='mpKeine'?false:matWichtig(r)});return}
   if(name==='hydVermerk'){const P=(KD.projekte||[]).find(x=>x.id===d.projekt),H=P&&P.hydraulik;if(!H)return;d.alleg=d.alleg||{};d.alleg.schema=true;d.allegRef=d.allegRef||{};d.allegRef.schema=`Hydraulikschema ${String(H.datei||'').split(/[\\/]/).pop()}${H.rev?' Rev. '+H.rev:''} (Projekt ${P.id})`.trim();saveLater('decls',d);render();toast('Als Pflichtanlage vermerkt');return}
   if(name==='hydOpen'){if(!d.projekt){toast('Die Erklärung ist keinem Projekt zugeordnet');return}const a={ziel:'projekt',projekt:d.projekt};
    try{if(window.HTT_BUERO&&window.HTT_BUERO.zeige){window.HTT_BUERO.zeige('hydraulikschema',a);return}}catch(e){}
@@ -696,9 +701,18 @@ function tabBadge(d,k){
   return n?` <span class="badge">${n}</span>`:'';
 }
 function onStatusChange(d){
-  if(d.status==='abgeschlossen'){d.snap={company:Object.assign(JSON.parse(JSON.stringify(S.company)),{techs:JSON.parse(JSON.stringify(techs()))}),customer:JSON.parse(JSON.stringify(custById(d.customerId)||null)),object:JSON.parse(JSON.stringify(objById(d.objectId)||null)),at:Date.now()};toast('Abgeschlossen – Daten eingefroren')}
+  if(d.status==='abgeschlossen'){d.snap={company:Object.assign(JSON.parse(JSON.stringify(S.company)),{techs:JSON.parse(JSON.stringify(techs()))}),customer:JSON.parse(JSON.stringify(custById(d.customerId)||null)),object:JSON.parse(JSON.stringify(objById(d.objectId)||null)),at:Date.now()};toast('Abgeschlossen – Daten eingefroren');setTimeout(()=>naechsteDico(d),400)}
   else d.snap=null;
 }
+// Nach dem Abschluss: nächste Erklärung desselben Projekts anbieten – offene öffnen oder fehlende Entwürfe anlegen
+function naechsteDico(d){if(!d||!d.projekt)return;const alle=S.decls.filter(x=>x.projekt===d.projekt),offen=alle.filter(x=>x.id!==d.id&&x.status!=='abgeschlossen'&&x.status!=='storniert');
+ const P=(KD.projekte||[]).find(x=>x.id===d.projekt),cov=new Set(alle.filter(x=>x.status!=='storniert').flatMap(x=>x.gewerke||[]));
+ const soll=P?(Array.isArray(P.dicoGewerke)&&P.dicoGewerke.length?P.dicoGewerke.filter(g=>GEW[g]):projGew(P)):[],fehlt=soll.filter(g=>!cov.has(g));
+ if(!offen.length&&!fehlt.length){toast('Alle Erklärungen von Projekt '+d.projekt+' sind abgeschlossen ✓');return}
+ openModal(`<h2 style="margin-top:0">✓ DiCo ${esc(d.nr)} abgeschlossen</h2><p>Weiter mit Projekt <b>${esc(d.projekt)}</b>:</p>
+  ${offen.map(x=>`<div class="row" style="align-items:center;border-top:1px solid var(--line);padding:8px 0"><div><b>DiCo ${esc(x.nr)}</b> · ${esc((x.gewerke||[]).map(g=>GEW[g]?GEW[g].s:g).join(', '))}${x.respTech?' · '+esc(x.respTech):''}<div class="hint">${esc(x.status||'entwurf')}</div></div><div class="spacer"></div><button class="btn pri" data-act="naechsteOeffnen" data-id="${x.id}">Öffnen →</button></div>`).join('')}
+  ${fehlt.length?`<div class="row" style="align-items:center;border-top:1px solid var(--line);padding:8px 0"><div><b>Noch keine Erklärung für:</b> ${esc(fehlt.map(g=>GEW[g].s).join(', '))}</div><div class="spacer"></div><button class="btn ${offen.length?'':'pri'}" data-act="naechsteAnlegen" data-p="${esc(d.projekt)}">Entwurf anlegen</button></div>`:''}
+  <div class="row" style="margin-top:12px"><div class="spacer"></div><button class="btn" onclick="closeModal()">Später</button></div>`)}
 
 function tAllg(d){
   const objs=S.objects.filter(o=>o.customerId===d.customerId);
@@ -1584,10 +1598,15 @@ async function matAusProjekt(){const d=cur();if(!d||!d.projekt||!kernOn())return
  MATP=rows;
  openModal(`<h2 style="margin-top:0">📋 Materialliste aus Projekt ${esc(P.id)}</h2>
   <p class="hint">Quelle: ${bau?'<b>auf die Baustelle gebuchtes Material</b> (Lager)':'<b>Positionen aus dem Angebot</b> (noch nichts auf die Baustelle gebucht)'}${rows.some(r=>r.hs)?' + Materialliste aus dem Hydraulikschema':''}. Hersteller, Typ und Norm kommen aus dem Artikelstamm (HTT Büro). Angehakte Zeilen werden angehängt, bestehende bleiben.</p>
+  <div class="row" style="gap:6px;margin:8px 0"><button class="btn sm" data-act="mpAlle">☑ Alle auswählen</button><button class="btn sm" data-act="mpWichtig">★ Wichtige vorauswählen</button><button class="btn sm" data-act="mpKeine">☐ Keine</button><span class="hint">„Wichtige“ = Teile, die für die Erklärung zählen (Verteiler, Schutzgeräte, Kabel, Erzeuger, Rohre, Armaturen …), ohne Kleinmaterial</span></div>
   <table class="t"><thead><tr><th></th><th>Material</th><th>Hersteller</th><th>Typ</th><th>Menge</th><th>Einheit</th><th>Kennzeichnung / Norm</th><th></th></tr></thead><tbody>
   ${rows.map((r,i)=>`<tr><td><input type="checkbox" class="mpChk" data-i="${i}" ${r.on?'checked':''}></td><td>${esc(r.name)}</td><td>${esc(r.maker)}</td><td>${esc(r.type)}</td><td style="text-align:right">${esc(qtySplit(r.qty)[0])}</td><td>${esc(qtySplit(r.qty)[1])}</td><td>${esc(r.mark)}</td><td class="hint">${esc(r.hint||'')}</td></tr>`).join('')}</tbody></table>
   <div class="row" style="margin-top:12px"><div class="spacer"></div><button class="btn" onclick="closeModal()">Abbrechen</button><button class="btn pri" data-act="matProjOk">Übernehmen</button></div>`)}
 
+// für die Erklärung wichtige Materialien (Kleinmaterial und Arbeitsleistungen nicht)
+const MAT_WICHTIG=/verteil|unterverteil|schrank|zähler|fehlerstrom|\bfi\b|rcd|rcbo|leitungsschutz|\bls\b|sicherung|überspannung|hauptschalter|schütz|relais|kabel|leitung|fg16|fror|n07v|erdung|erder|potential|blitz|wallbox|ladestation|wechselrichter|modul|speicher|batterie|wärmepumpe|kessel|therme|brenner|heizkörper|fußbodenheiz|verteiler|pumpe|ausdehnung|sicherheitsventil|mischer|ventil|rohr|leitungssystem|armatur|batterie|wc|waschtisch|dusche|wanne|boiler|warmwasser|frischwasser|enthärt|filter|druckminder|gas|zähler|abgas|kamin|lüftung|klima|split/i;
+const MAT_KLEIN=/schraube|dübel|klemme|kabelbinder|isolierband|silikon|kleinmaterial|befestigung|schelle|montage|arbeit|stunde|regie|anfahrt|entsorgung/i;
+function matWichtig(r){if(r.hint==='schon in der Liste'||r.hint==='Kleinmaterial')return false;const t=[r.name,r.type].join(' ');return MAT_WICHTIG.test(t)&&!MAT_KLEIN.test(t)}
 /* Anlagenstandorte: Datenkern (standorte.json) ↔ DiCo-Objekte */
 const O_F=['label','street','nr','scala','piano','interno','comune','prov','kataster','owner'];
 const firmaZD=()=>kernOn()&&!!KC().firmaKern;
