@@ -1512,8 +1512,8 @@ const fFromCo=()=>{const o={};F_MAP.forEach(([a,b])=>o[b]=S.company[a]||'');retu
 const fH=o=>JSON.stringify(F_MAP.map(([,b])=>String(o[b]??'')));
 function fToCo(o){F_MAP.forEach(([a,b])=>{if(b in o)S.company[a]=o[b]||''})}
 /* Gewerke Angebots-Assistent → D.M. 37/08 */
-const POS_GEW=p=>{const r=p.ref||'';if(/^PE03$/.test(r))return ['b'];if(r==='PH02')return ['c','e'];if(/^(PA|PW|PB)/.test(r)||r==='PI01')return [];
- return ({elektro:['a'],pv:['a'],industrie:['a'],heizung:['c'],sanitaer:['d']})[p.g]||[]};
+const POS_GEW=p=>{const r=p.ref||'';if(/^(PE03|PE16|PE17|PE24|PE25|PE26|PE32|PE34)$/.test(r))return ['b'];if(r==='PE33')return ['g'];if(r==='PH02')return ['c','e'];if(/^(PA|PW|PB)/.test(r)||r==='PI01')return [];
+ return ({elektro:['a'],pv:['a'],industrie:['a'],heizung:['c'],sanitaer:['d'],gas:['e']})[p.g]||[]};
 const projGew=P=>[...new Set([...(P.positionen||[]).flatMap(POS_GEW),...(P.hydraulik&&P.hydraulik.gas?['e']:[])])].sort();
 const gasTypOf=g=>!g?'':g.art==='gpl'?(g.supply==='tank'?'gpl_fix':'gpl_mob'):'metano';
 const gasText=g=>g?`Gasanlage: ${g.art==='gpl'?'Flüssiggas (GPL)':'Erdgas'}, ${String(g.kw).replace('.',',')} kW gesamt (${g.norm})${(g.geraete||[]).length?' – '+g.geraete.map(x=>`${x.name} ${String(x.kw).replace('.',',')} kW${x.raum?' ('+x.raum+')':''}`).join(', '):''}`:'';
@@ -1580,7 +1580,7 @@ async function dicoAuftrag(){if(!kernOn())return;const pf=KC().pfad;if(Date.now(
 
 /* Materialliste aus dem Projekt füllen (Artikelstamm aus HTT Büro) */
 let MATP=null;
-const ART_GEW={elektro:['a','b'],pv:['a'],industrie:['a','b'],heizung:['c','e'],sanitaer:['d']};
+const ART_GEW={elektro:['a','b'],pv:['a'],industrie:['a','b'],heizung:['c','e'],sanitaer:['d'],gas:['e']};
 const mQty=v=>String(Math.round((+v||0)*100)/100).replace('.',',');
 async function matAusProjekt(){const d=cur();if(!d||!d.projekt||!kernOn())return;
  let P=null,A=[];try{const pf=await kRd('projekte.json');P=((pf&&pf.eintraege)||[]).find(x=>x.id===d.projekt);const af=await kRd('artikel.json');A=(af&&af.eintraege)||[]}catch(e){}
