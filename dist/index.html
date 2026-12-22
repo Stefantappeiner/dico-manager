@@ -44,6 +44,8 @@ fieldset:disabled input,fieldset:disabled select,fieldset:disabled textarea{back
 .btn.sm{padding:3px 8px;font-size:12.5px}
 .btn.del{color:var(--bad)}
 .btn:disabled{opacity:.5;cursor:default}
+.wegbar{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:9px;margin:0 0 10px;color:#fff;flex-wrap:wrap}.wegbar .btn{background:#fff3;border-color:#fff6;color:#fff}.weg-el{background:#a87400}.weg-hsg{background:#b4400e}.weg-mix{background:#5b6675}
+.wegchip{display:inline-block;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:700;white-space:nowrap}.wc-el{background:#fff6dc;color:#8a5e00}.wc-hsg{background:#fdeee4;color:#b4400e}.wc-mix{background:#eef1f5;color:#444}
 .tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:0 0 16px;flex-wrap:wrap}
 .tabs button{all:unset;cursor:pointer;padding:9px 14px;border-bottom:2px solid transparent;color:var(--mut)}
 .tabs button.on{border-color:var(--acc);color:var(--acc);font-weight:600}
@@ -213,6 +215,17 @@ const GEW = {
   f:{s:'Aufzüge',de:'Hebeanlagen für Personen oder Sachen (Aufzüge, Lastenaufzüge, Rolltreppen u. Ä.)',it:'impianti di sollevamento di persone o di cose per mezzo di ascensori, di montacarichi, di scale mobili e simili'},
   g:{s:'Brandschutz',de:'Brandschutzanlagen',it:'impianti di protezione antincendio'}
 };
+/* Zwei Wege: Elektro (a,b,g) und Heizung/Sanitär/Gas (c,d,e) */
+const WEG_G={el:['a','b','f','g'],hsg:['c','d','e']};
+const WEG_N={el:'Elektro',hsg:'Heizung / Sanitär / Gas',mix:'gemischt (alt)'},WEG_IC={el:'⚡',hsg:'🔥',mix:'⚙️'},WEG_K={el:'Elektro',hsg:'HSG',mix:'gemischt'};
+function wegAus(g){g=g||[];const e=g.some(x=>WEG_G.el.includes(x)),h=g.some(x=>WEG_G.hsg.includes(x));return e&&h?'mix':h?'hsg':e?'el':''}
+function wegOf(d){const g=d.gewerke||[];if(d.weg&&WEG_G[d.weg]&&g.every(x=>WEG_G[d.weg].includes(x)))return d.weg;return wegAus(g)||d.weg||'el'}
+const WAERME=[['','– wählen –'],['wp_lw','Wärmepumpe Luft/Wasser'],['wp_sw','Wärmepumpe Sole/Wasser'],['gas','Gas-Brennwertkessel'],['pellet','Pelletkessel'],['holz','Holz-/Stückholzkessel'],['oel','Ölkessel'],['fw','Fernwärme-Übergabestation'],['split','Split-/Klimagerät'],['solar','Solarthermie'],['ohne','kein Wärmeerzeuger (nur Sanitär/Gas)']];
+function projPflicht(d){const w=wegOf(d),kw=parseFloat(String(d.powerKW||'').replace(',','.')),kt=parseFloat(String(d.kwTherm||'').replace(',','.'));
+ if(w==='el'){if(!(d.gewerke||[]).includes('a'))return '';if(isNaN(kw))return 'Leistung eintragen – dann wird die Projektpflicht (D.M. 37/08 Art. 5) geprüft.';return kw>6?'⚠️ Über 6 kW: Projekt durch einen eingetragenen Fachplaner nötig (Art. 5 Abs. 2 a) – bei Wohnungen auch über 400 m².':'✓ Bis 6 kW: kein Fachplaner-Projekt nötig (bei Wohnungen unter 400 m²) – Projekt durch den technischen Verantwortlichen genügt.'}
+ if(w==='hsg'){if(isNaN(kt))return 'Nennwärmeleistung eintragen – dann wird die Projektpflicht (D.M. 37/08 Art. 5) geprüft.';const g=d.gewerke||[];return kt>50&&(g.includes('e')||g.includes('c'))?'⚠️ Über 50 kW: Projekt durch einen eingetragenen Fachplaner nötig (Art. 5 Abs. 2 e bzw. f) – bitte im Einzelfall prüfen.':'✓ Bis 50 kW: in der Regel kein Fachplaner-Projekt nötig – Projekt durch den technischen Verantwortlichen genügt (Klimaanlagen ab 40.000 frig/h ausgenommen).'}
+ return ''}
+const PRESS_VORL={tw:{sect:'Trinkwasser kalt/warm',medium:'Wasser',ptest:'10 bar',dur:'30',maxDrop:'0,2'},hz:{sect:'Heizkreis',medium:'Wasser',ptest:'6 bar',dur:'120',maxDrop:'0,2'},fbh:{sect:'Fußbodenheizung',medium:'Wasser',ptest:'6 bar',dur:'1440',maxDrop:'0,2'},gas:{sect:'Gasleitung (UNI 7129)',medium:'Luft',ptest:'100 mbar',dur:'15',maxDrop:'0'},ab:{sect:'Abwasser (Wasserprobe)',medium:'Wasser',ptest:'–',dur:'15',maxDrop:'0'}};
 const NORMS_URL='https://raw.githubusercontent.com/Stefantappeiner/dico-manager/main/normen.json';
 const NORM_DEF = {a:'CEI 64-8:2024; CEI 0-21:2026; CEI EN 61439-3',b:'CEI 100-7; CEI 64-100/2',c:'UNI EN 12828:2014; UNI 10412-1; UNI 10339',d:'UNI 9182:2014; UNI EN 806-1÷5; UNI EN 12056',e:'UNI 7129-1÷5:2015; UNI 11137:2019',f:'UNI EN 81-20; UNI EN 81-50',g:'UNI 10779; UNI 9795; UNI EN 12845'};
 const ART = [['neu','neue Anlage','nuovo impianto'],['umbau','Umbau','trasformazione'],['erw','Erweiterung','ampliamento'],['wart','außerordentliche Instandhaltung','manutenzione straordinaria'],['andere','andere','altro']];
@@ -335,7 +348,7 @@ window.addEventListener('beforeunload',()=>{flush()});
 
 /* ================= Zustand ================= */
 const S={company:null,customers:[],objects:[],decls:[],view:'list',curId:null,tab:'allg',custSel:null,
-  filter:{q:'',g:'',y:'',st:''},tmp:{},schemaBoard:0};
+  filter:{q:'',g:'',y:'',st:'',w:''},tmp:{},schemaBoard:0};
 const cur=()=>S.decls.find(d=>d.id===S.curId);
 const custById=id=>S.customers.find(c=>c.id===id);
 const objById=id=>S.objects.find(o=>o.id===id);
@@ -426,12 +439,14 @@ function numPreviewHTML(){
   return `<div class="hint" style="margin-bottom:4px"><b>Vorschau</b> – so werden die nächsten Erklärungen nummeriert:</div>
    <table class="t" style="width:auto;min-width:380px"><thead><tr>${c.numPerGewerk?'<th>Gewerk</th>':''}<th>nächste</th><th>danach</th><th></th></tr></thead><tbody>${rows}</tbody></table>${ny}${st}${warn}`;
 }
-function newDecl(gIn){
+function newDecl(gIn,wegIn){
   const y=new Date().getFullYear();
-  const g=gIn||(S.company.abil&&S.company.abil[0])||'a';
+  const ab=(S.company.abil||[]);
+  const g=gIn||(wegIn?(ab.find(x=>WEG_G[wegIn].includes(x))||(wegIn==='hsg'?'c':'a')):(ab[0]||'a'));
+  const weg=wegIn||wegAus([g])||'el';
   const seq=nextSeq(y,g);
   return {id:uid(),year:y,seq,numG:g,nr:formatNr(S.company.numFmt,y,seq,g),date:today(),status:'entwurf',lang:S.company.lang||'both',
-    gewerke:[g],customerId:'',objectId:'',desc:'',art:'neu',artOther:'',powerKW:'',gasType:'',usage:'civ',usageOther:'',
+    weg,gewerke:[g],customerId:'',objectId:'',desc:'',art:'neu',artOther:'',powerKW:'',gasType:'',usage:'civ',usageOther:'',waerme:'',kwTherm:'',libretto:'',
     project:{mode:'tecnico',by:''},norms:S.company.norms?.[g]||NORM_DEF[g],
     dk:{proj:true,norm:true,comp:true,check:true},
     alleg:{progetto:false,relazione:true,schema:false,precedenti:false,certificato:true,nonnorm:false},
@@ -440,7 +455,8 @@ function newDecl(gIn){
     mess:{date:today(),tester:pickResp([g]),instrument:S.company.mInstr||'',serial:S.company.mSerial||'',calib:S.company.mCalib||'',
       elec:{on:['a','b'].includes(g),net:'TT',volt:'230/400 V',re:'',idnMain:'30',visual:{},rows:[]},
       press:{on:['c','d','e','g'].includes(g),rows:[],flush:false,remark:''},
-      flue:{on:['c','e'].includes(g),gen:'',fuel:'',co:'',co2:'',o2:'',tf:'',ta:'',eta:''}},
+      flue:{on:['c','e'].includes(g),gen:'',fuel:'',co:'',co2:'',o2:'',tf:'',ta:'',eta:''},
+      inb:{on:weg==='hsg'&&g==='c',sv:'',ag:'',haerte:'',ph:'',entl:false,einw:false}},
     boards:[],attachments:[],created:Date.now(),updated:Date.now()};
 }
 
@@ -533,7 +549,15 @@ async function act(name,ds,ev,el){
    if(kernOn()){try{const dir=kPj(KC().pfad,'_auftrag');if(!(await kEx(dir)))await KF().mkdir(dir,{recursive:true});await kWr('_auftrag\\hydraulikschema.json',{id:uid(),...a,von:'dico-manager',zeit:Date.now()});toast('Das Hydraulikschema öffnet Projekt '+d.projekt+' beim nächsten Start')}catch(e){toast('Hydraulikschema konnte nicht angesprochen werden')}}else toast('Dafür muss der Datenkern verbunden sein');return}
   switch(name){
   /* Erklärungen */
-  case 'newDecl':{const nd=newDecl();S.decls.push(nd);await DB.put('decls',nd);go('editor',{curId:nd.id,tab:'allg'});break}
+  case 'newDecl':{openModal(wegWahlHTML());break}
+  case 'newWeg':{closeModal();const nd=newDecl(null,ds.w);S.decls.push(nd);await DB.put('decls',nd);go('editor',{curId:nd.id,tab:'allg'});break}
+  case 'wegWechseln':{openModal(wegWahlHTML(d));break}
+  case 'wegSetzen':{closeModal();if(!d||d.status==='abgeschlossen')break;const w=ds.w,weg=WEG_G[w],raus=d.gewerke.filter(g=>!weg.includes(g));
+   if(raus.length&&!confirm(`Beim Wechsel auf „${WEG_N[w]}“ werden diese Gewerke entfernt: ${raus.map(g=>g+') '+GEW[g].s).join(', ')}.\n\nWeiter?`))break;
+   d.weg=w;d.gewerke=d.gewerke.filter(g=>weg.includes(g));if(!d.gewerke.length)d.gewerke=[(S.company.abil||[]).find(x=>weg.includes(x))||(w==='hsg'?'c':'a')];
+   const m=d.mess;if(w==='el'){m.elec.on=true;m.press.on=false;m.flue.on=false;if(m.inb)m.inb.on=false}else{m.elec.on=false;m.press.on=true;m.flue.on=d.gewerke.includes('e')||m.flue.on}
+   d.respTech=d.respTech||pickResp(d.gewerke);S.schemaElektro=false;saveLater('decls',d);render();toast('Weg: '+WEG_N[w]);break}
+  case 'prowVorl':{const v=PRESS_VORL[ds.k];if(!v)break;const n=d.mess.press.rows.filter(r=>r.sect.startsWith(v.sect)).length;d.mess.press.rows.push({...v,sect:v.sect+(n&&ds.k!=='tw'?' '+(n+1):''),p0:'',p1:''});d.mess.press.on=true;saveLater('decls',d);render();break}
   case 'open':go('editor',{curId:ds.id,tab:S.curId===ds.id?S.tab:'allg'});break;
   case 'tab':await flush();S.tab=ds.tab;S.schemaElektro=false;render();break;
   case 'dup':{await flush();const src=S.decls.find(x=>x.id===ds.id)||d;const nd=JSON.parse(JSON.stringify(src));const base=newDecl(src.gewerke[0]);
@@ -547,7 +571,7 @@ async function act(name,ds,ev,el){
   case 'unlockOk':{const g=($('#unlGrund').value||'').trim();if(g.length<3){toast('Bitte einen Grund angeben');return}d.log=(d.log||[]).concat({t:Date.now(),txt:'Entsperrt: '+g});d.status='entwurf';d.snap=null;closeModal();saveLater('decls',d);if(d.projekt)kDicoBald();render();break}
   case 'splitDecl':{const gr=pfGruppen(d.gewerke);if(gr.length<2)return;if(!confirm(`Die Erklärung ${d.nr} in ${gr.length} Erklärungen aufteilen (je Techniker eine)?\n\n`+gr.map(([t,gs],i)=>`${i+1}) ${gs.map(g=>g+') '+GEW[g].s).join(' + ')} – ${t||'?'}`).join('\n')))return;
     const [t0,g0]=gr[0];const alt=d.gewerke.slice();d.gewerke=g0.slice();d.respTech=t0;if(!d.mess.tester)d.mess.tester=t0;d.norms=[...new Set(g0)].map(g=>S.company.norms?.[g]||NORM_DEF[g]).join('; ');saveLater('decls',d);const neu=[];
-    for(const [t,gs] of gr.slice(1)){const n=newDecl(gs[0]);['customerId','objectId','desc','art','artOther','usage','usageOther','projekt','lang','date'].forEach(k=>{if(d[k]!==undefined)n[k]=JSON.parse(JSON.stringify(d[k]))});n.project=JSON.parse(JSON.stringify(d.project||n.project));n.gewerke=gs.slice();n.respTech=t;n.mess.tester=t;n.norms=[...new Set(gs)].map(g=>S.company.norms?.[g]||NORM_DEF[g]).join('; ');if(gs.includes('a')&&d.powerKW)n.powerKW=d.powerKW;if(gs.includes('e')&&d.gasType)n.gasType=d.gasType;S.decls.push(n);await DB.put('decls',n);neu.push(n)}
+    for(const [t,gs] of gr.slice(1)){const n=newDecl(gs[0],wegAus(gs)||"el");['customerId','objectId','desc','art','artOther','usage','usageOther','projekt','lang','date'].forEach(k=>{if(d[k]!==undefined)n[k]=JSON.parse(JSON.stringify(d[k]))});n.project=JSON.parse(JSON.stringify(d.project||n.project));n.gewerke=gs.slice();n.respTech=t;n.mess.tester=t;n.norms=[...new Set(gs)].map(g=>S.company.norms?.[g]||NORM_DEF[g]).join('; ');if(gs.includes('a')&&d.powerKW)n.powerKW=d.powerKW;if(gs.includes('e')&&d.gasType)n.gasType=d.gasType;S.decls.push(n);await DB.put('decls',n);neu.push(n)}
     if(d.projekt)kDicoBald();render();toast(`Aufgeteilt: ${[d,...neu].map(x=>x.nr).join(', ')} – Materialliste und Messprotokolle der neuen Erklärung bitte ergänzen`);break}
   case 'techAdd':{S.company.techs=S.company.techs||[];S.company.techs.push({id:uid(),name:'',abil:[],sig:''});saveLater('settings',S.company,10);render();break}
   case 'techDel':{const t=(S.company.techs||[]).find(x=>x.id===ds.id);if(!t||!confirm(`Techniker „${t.name||'(ohne Namen)'}“ entfernen? Bestehende Erklärungen behalten ihren Namen.`))return;S.company.techs=S.company.techs.filter(x=>x.id!==ds.id);techSync();saveLater('settings',S.company,10);render();break}
@@ -638,6 +662,7 @@ async function act(name,ds,ev,el){
 function declMatches(d){
   const f=S.filter;const c=custById(d.customerId),o=objById(d.objectId);
   if(f.g&&!d.gewerke.includes(f.g))return false;
+  if(f.w&&wegOf(d)!==f.w)return false;
   if(f.y&&String(d.year)!==f.y)return false;
   if(f.st&&d.status!==f.st)return false;
   if(f.q){const hay=[d.nr,d.desc,c?.name,o?.comune,o?.street,o?.label,d.notes].join(' ').toLowerCase();if(!f.q.toLowerCase().split(/\s+/).every(w=>hay.includes(w)))return false}
@@ -660,15 +685,16 @@ function vList(){
   <div class="card" data-scope="filter">
     <div class="row">
       <label class="fld" style="flex:1;min-width:220px"><span>Suche (Nr., Kunde, Ort, Beschreibung)</span><input id="fq" value="${esc(S.filter.q)}" placeholder="z. B. Brixen Badsanierung"></label>
+      <label class="fld"><span>Weg</span><select id="fw"><option value="">alle</option>${['el','hsg','mix'].filter(w=>w!=='mix'||S.decls.some(x=>wegOf(x)==='mix')).map(w=>`<option value="${w}" ${S.filter.w===w?'selected':''}>${WEG_IC[w]} ${WEG_N[w]} (${S.decls.filter(x=>wegOf(x)===w).length})</option>`).join('')}</select></label>
       <label class="fld"><span>Gewerk</span><select id="fg"><option value="">alle</option>${Object.entries(GEW).map(([k,g])=>`<option value="${k}" ${S.filter.g===k?'selected':''}>${k}) ${g.s}</option>`).join('')}</select></label>
       <label class="fld"><span>Jahr</span><select id="fy"><option value="">alle</option>${years.map(v=>`<option ${S.filter.y==v?'selected':''}>${v}</option>`).join('')}</select></label>
       <label class="fld"><span>Status</span><select id="fs"><option value="">alle</option>${STATUS.map(([k,t])=>`<option value="${k}" ${S.filter.st===k?'selected':''}>${t}</option>`).join('')}</select></label>
     </div>
   </div>
   <div class="card" style="padding:0;overflow:auto">
-  ${rows.length?`<table class="t"><thead><tr><th>Nr.</th><th>Datum</th><th>Gewerk</th><th>Kunde</th><th>Objekt</th><th>Beschreibung</th><th>Status</th><th></th></tr></thead><tbody>
+  ${rows.length?`<table class="t"><thead><tr><th>Nr.</th><th>Datum</th><th>Weg</th><th>Gewerk</th><th>Kunde</th><th>Objekt</th><th>Beschreibung</th><th>Status</th><th></th></tr></thead><tbody>
   ${rows.map(d=>{const c=custById(d.customerId),o=objById(d.objectId);return `<tr class="click" data-act="open" data-id="${d.id}">
-    <td><b>${esc(d.nr)}</b></td><td>${fmtD(d.date)}</td><td>${d.gewerke.map(g=>`<span class="badge g" title="${esc(GEW[g].s)}">${g}) ${esc(GEW[g].s)}</span>`).join('')}</td>
+    <td><b>${esc(d.nr)}</b></td><td>${fmtD(d.date)}</td><td><span class="wegchip wc-${wegOf(d)}">${WEG_IC[wegOf(d)]} ${WEG_K[wegOf(d)]}</span></td><td>${d.gewerke.map(g=>`<span class="badge g" title="${esc(GEW[g].s)}">${g}) ${esc(GEW[g].s)}</span>`).join('')}</td>
     <td>${esc(c?.name||'–')}</td><td>${esc(o?[o.label,o.comune].filter(Boolean).join(', '):'–')}</td><td>${esc((d.desc||'').slice(0,60))}</td>
     <td><span class="badge st-${d.status}">${STATUS.find(s=>s[0]===d.status)?.[1]}</span></td>
     <td style="white-space:nowrap"><button class="btn sm" data-act="print" data-id="${d.id}">PDF/Druck</button> <button class="btn sm" data-act="dup" data-id="${d.id}">Kopie</button> ${d.status==='abgeschlossen'?'<span class="hint" title="Abgeschlossen – gesperrt">🔒</span>':`<button class="btn sm del" data-act="delDecl" data-id="${d.id}">Löschen</button>`}</td></tr>`}).join('')}
@@ -677,15 +703,16 @@ function vList(){
 }
 document.addEventListener('input',e=>{
   if(S.view!=='list')return;const id=e.target.id;
-  if(['fq','fg','fy','fs'].includes(id)){S.filter={q:$('#fq').value,g:$('#fg').value,y:$('#fy').value,st:$('#fs').value};
+  if(['fq','fg','fy','fs','fw'].includes(id)){S.filter={q:$('#fq').value,g:$('#fg').value,y:$('#fy').value,st:$('#fs').value,w:$('#fw').value};
     const pos=e.target.selectionStart;rerenderKeep(id,pos)}
 });
 function rerenderKeep(id,pos){render();const el=$('#'+id);if(el){el.focus();if(pos!=null&&el.setSelectionRange)try{el.setSelectionRange(pos,pos)}catch(_){}}}
 
 /* ================= Ansicht: Editor ================= */
 const TABS=[['allg','Allgemein'],['erkl','Erklärung & Pflichtanlagen'],['mat','Materialliste'],['schema','Schaltschema'],['mess','Messprotokoll'],['att','Anhänge'],['prev','Vorschau / Druck']];
+function tabName(d,k,t){const w=wegOf(d);if(k==='schema')return w==='el'?'Stromlaufplan':w==='hsg'?'Hydraulikschema':(istHyd(d)?'Hydraulikschema':t);if(k==='mess')return w==='el'?'Messprotokoll CEI 64-8':w==='hsg'?'Prüfprotokoll':t;return t}
 function vEditor(){
-  const d=cur();const locked=d.status==='abgeschlossen';
+  const d=cur();const locked=d.status==='abgeschlossen';if(!d.mess.inb)d.mess.inb={on:false};const W=wegOf(d);
   const c=custById(d.customerId);
   const tabFn={allg:tAllg,erkl:tErkl,mat:tMat,mess:tMess,schema:tSchema,att:tAtt,prev:tPrev}[S.tab]||tAllg;
   return `<div class="edhead"><button class="btn" data-nav="list">← Liste</button><h1>DiCo ${esc(d.nr)}</h1><span class="hint">${esc(c?.name||'')}</span>${d.projekt?`<span class="badge g" title="Projekt aus dem Angebots-Assistenten">📁 ${esc(d.projekt)}</span>`:''}<div class="spacer"></div>
@@ -693,7 +720,8 @@ function vEditor(){
     <button class="btn" data-act="dup" data-id="${d.id}">Duplizieren</button>
     ${window.__TAURI__&&window.__TAURI__.core?`<button class="btn pri" data-act="pdfSave" data-id="${d.id}">📄 PDF auf Desktop</button><button class="btn" data-act="print" data-id="${d.id}">Drucken</button>`:`<button class="btn pri" data-act="print" data-id="${d.id}">PDF / Drucken</button>`}</div>
   ${locked?`<div class="lock">🔒 Diese Erklärung ist abgeschlossen und gesperrt. Kunden-, Firmen- und Technikerdaten samt Unterschrift sind eingefroren. Für eine Korrektur: „Duplizieren“ (neue Nummer) – oder in begründeten Fällen <button class="btn sm" data-act="unlock">Entsperren …</button></div>`:''}${(d.log||[]).length?`<div class="hint" style="margin:-4px 0 8px">${d.log.map(l=>`${new Date(l.t).toLocaleString('de-DE')}: ${esc(l.txt)}`).join(' · ')}</div>`:''}
-  <div class="tabs">${TABS.map(([k,t])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-tab="${k}">${k==='schema'&&istHyd(d)?'Hydraulikschema':t}${tabBadge(d,k)}</button>`).join('')}</div>
+  <div class="wegbar weg-${W}"><span style="font-size:18px">${WEG_IC[W]}</span><b>${esc(WEG_N[W])}</b><span>${d.gewerke.map(g=>g+') '+esc(GEW[g]?GEW[g].s:g)).join(' · ')}</span><div class="spacer"></div>${locked?'':`<button class="btn sm" data-act="wegWechseln">Weg wechseln …</button>`}</div>
+  <div class="tabs">${TABS.map(([k,t])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-tab="${k}">${tabName(d,k,t)}${tabBadge(d,k)}</button>`).join('')}</div>
   <div data-scope="decl"><fieldset ${locked&&S.tab!=='prev'?'disabled':''}>${tabFn(d)}</fieldset></div>`;
 }
 function tabBadge(d,k){
@@ -705,6 +733,14 @@ function onStatusChange(d){
   else d.snap=null;
 }
 // Nach dem Abschluss: nächste Erklärung desselben Projekts anbieten – offene öffnen oder fehlende Entwürfe anlegen
+function wegWahlHTML(d){const k=(w,ic,t,gs,li,btn,col)=>`<div style="flex:1;border:2px solid ${col};border-radius:12px;padding:16px;min-width:260px${d&&wegOf(d)===w?';background:#f7f9fc':''}"><div style="font-size:30px">${ic}</div><h3 style="margin:4px 0">${t}</h3>
+  <div>${gs.map(g=>`<span class="badge g">${g}) ${esc(GEW[g].s)}</span>`).join(' ')}</div><ul style="margin:8px 0 12px;padding-left:18px;font-size:13px">${li.map(x=>`<li>${x}</li>`).join('')}</ul>
+  <button class="btn pri" style="background:${col};border-color:${col}" data-act="${d?'wegSetzen':'newWeg'}" data-w="${w}">${btn}</button></div>`;
+ return `<h2 style="margin-top:0">${d?'Weg der Erklärung ändern':'Neue Konformitätserklärung'}</h2><p class="hint">${d?'Gewerke, die nicht zum neuen Weg passen, werden entfernt.':'Welche Anlage erklärst du? Danach zeigt die DiCo nur noch die Schritte und Prüfungen, die für diesen Weg gebraucht werden.'}</p>
+ <div class="row" style="gap:14px;align-items:stretch;flex-wrap:wrap">${k('el','⚡','Elektro',['a','b','g'],['Leistung, Netzsystem','Materialliste Elektro','<b>Stromlaufplan</b>','Messprotokoll CEI 64-8/6'],d?'Auf Elektro wechseln':'Elektro-DiCo anlegen','#a87400')}
+ ${k('hsg','🔥','Heizung · Sanitär · Gas',['c','d','e'],['Wärmeerzeuger, Nennleistung, Gasart','Materialliste Heizung/Sanitär/Gas','<b>Hydraulikschema</b>','Prüfprotokoll: Druckprobe, Dichtheit Gas, Inbetriebnahme'],d?'Auf Heizung/Sanitär/Gas wechseln':'Heizung/Sanitär/Gas-DiCo anlegen','#b4400e')}</div>
+ <p class="hint" style="margin-top:12px">Beides auf einer Baustelle? Dann zwei Erklärungen (eine je Weg) unter demselben Projekt – nach Abschluss der ersten fragt das Programm nach der zweiten.</p>
+ <div class="row" style="margin-top:8px"><div class="spacer"></div><button class="btn" onclick="closeModal()">Abbrechen</button></div>`}
 function naechsteDico(d){if(!d||!d.projekt)return;const alle=S.decls.filter(x=>x.projekt===d.projekt),offen=alle.filter(x=>x.id!==d.id&&x.status!=='abgeschlossen'&&x.status!=='storniert');
  const P=(KD.projekte||[]).find(x=>x.id===d.projekt),cov=new Set(alle.filter(x=>x.status!=='storniert').flatMap(x=>x.gewerke||[]));
  const soll=P?(Array.isArray(P.dicoGewerke)&&P.dicoGewerke.length?P.dicoGewerke.filter(g=>GEW[g]):projGew(P)):[],fehlt=soll.filter(g=>!cov.has(g));
@@ -721,8 +757,8 @@ function tAllg(d){
     <div class="fld"><span>Erklärungs-Nr.</span><div class="row" style="flex-wrap:nowrap;gap:6px"><input data-f="nr" value="${esc(d.nr)}"><button class="btn sm" data-act="renum" title="Nächste freie Nummer nach dem eingestellten Nummernkreis vergeben">neu vergeben</button></div></div>${inp('date','Datum',d,{type:'date'})}
     ${sel('lang','Sprache des Dokuments',d,[['both','Zweisprachig DE / IT'],['de','Deutsch'],['it','Italiano']])}
   </div>
-  <h3>Gewerk(e) nach Art. 1 D.M. 37/08</h3>
-  <div class="chips">${Object.entries(GEW).map(([k,g])=>{const t=techGew(k)||!techs().length;return `<label title="${esc(t?g.de:'Kein Techniker mit Befähigung für '+k+') eingetragen – in '+techOrt()+' ergänzen')}" style="${t?'':'opacity:.45'}"><input type="checkbox" data-f="gewerke" data-v="${k}" data-rr ${d.gewerke.includes(k)?'checked':''} ${!t&&!d.gewerke.includes(k)?'disabled':''}> ${k}) ${g.s}</label>`}).join('')}</div>
+  <h3>Gewerk(e) nach Art. 1 D.M. 37/08 <span class="hint" style="font-weight:400">– Weg: ${WEG_IC[wegOf(d)]} ${esc(WEG_N[wegOf(d)])}</span></h3>
+  <div class="chips">${Object.entries(GEW).filter(([k])=>{const w=wegOf(d);return w==='mix'||WEG_G[w].includes(k)&&(k!=='f'||d.gewerke.includes('f'))}).map(([k,g])=>{const t=techGew(k)||!techs().length;return `<label title="${esc(t?g.de:'Kein Techniker mit Befähigung für '+k+') eingetragen – in '+techOrt()+' ergänzen')}" style="${t?'':'opacity:.45'}"><input type="checkbox" data-f="gewerke" data-v="${k}" data-rr ${d.gewerke.includes(k)?'checked':''} ${!t&&!d.gewerke.includes(k)?'disabled':''}> ${k}) ${g.s}</label>`}).join('')}</div>
   ${techs().length&&Object.keys(GEW).some(k=>!techGew(k))?`<div class="hint">Ausgegraut: kein Techniker mit dieser Befähigung – in ${techOrtL()} ergänzen.</div>`:''}
   ${techs().length&&d.gewerke.length&&!techFor(d.gewerke).length?`<div style="margin-top:6px">${respTechPicker(d,'').hint}</div>`:''}
   </div>
@@ -738,8 +774,10 @@ function tAllg(d){
     ${d.art==='andere'?inp('artOther','andere – Angabe',d):''}
     ${sel('usage','Gebäude-Nutzung',d,USE.map(a=>[a[0],a[1]+' / '+a[2]]),{rr:1})}
     ${d.usage==='alt'?inp('usageOther','andere Nutzung – Angabe',d):''}
-    ${d.gewerke.includes('a')?inp('powerKW','Max. verfügbare Leistung (kW) – potenza max impegnabile',d,{ph:'z. B. 4,5'}):''}
+    ${d.gewerke.includes('a')?inp('powerKW','Max. verfügbare Leistung (kW) – potenza max impegnabile',d,{ph:'z. B. 4,5',rr:1}):''}
+    ${wegOf(d)!=='el'&&d.gewerke.some(g=>g==='c'||g==='e')?sel('waerme','Wärmeerzeuger',d,WAERME)+inp('kwTherm','Nennwärmeleistung (kW)',d,{ph:'z. B. 12',rr:1})+inp('libretto','Libretto d’impianto / Codice catasto',d,{ph:'z. B. Nr. oder Code'}):''}
     ${d.gewerke.includes('e')?sel('gasType','Art des Gases',d,GAS,{cls:'w2'}):''}
+    ${projPflicht(d)?`<div class="w2" style="grid-column:1/-1;padding:8px 10px;border-radius:8px;background:${projPflicht(d).startsWith('⚠')?'#fff4e0':'#eef7f1'}">${esc(projPflicht(d))}</div>`:''}
     ${txa('notes','Interne Notizen (werden nicht gedruckt)',d,{rows:2})}
   </div></div>`;
 }
@@ -818,11 +856,11 @@ function ttCheck(m){
 function evalPress(r){const a=num(r.p0),b=num(r.p1),mx=num(r.maxDrop);if(a==null||b==null)return '';const dr=a-b;if(mx==null)return dr<=0?'ok':'';return dr<=mx?'ok':'nok'}
 function resCell(v){return v==='ok'?'<span class="res-ok">✓ i.O.</span>':v==='nok'?'<span class="res-nok">✗ n.i.O.</span>':'<span class="hint">–</span>'}
 function tMess(d){
-  const m=d.mess,e=m.elec,p=m.press,f=m.flue;const tt=ttCheck(e);
+  const m=d.mess,e=m.elec,p=m.press,f=m.flue;const tt=ttCheck(e);const W=wegOf(d);if(!m.inb)m.inb={on:false};const ib=m.inb;
   return `<div class="card"><h3 style="margin-top:0">Prüfung allgemein</h3><div class="grid">
    ${(S.company.mInstr||S.company.mSerial)&&(d.mess.instrument!==(S.company.mInstr||'')||d.mess.serial!==(S.company.mSerial||'')||d.mess.calib!==(S.company.mCalib||''))?`<div class="row" style="margin-bottom:8px"><span class="hint">Messgerät aus den Firmendaten: <b>${esc([S.company.mInstr,S.company.mSerial].filter(Boolean).join(' · '))}</b></span><button class="btn sm" data-act="mGeraet">übernehmen</button></div>`:''}
    ${inp('mess.date','Prüfdatum',d,{type:'date'})}${respPicker(d,'mess.tester','Prüfer').field}${inp('mess.instrument','Messgerät (Hersteller/Typ)',d)}${inp('mess.serial','Seriennummer',d)}${inp('mess.calib','Kalibriert am / bis',d)}</div>
-   <div class="row" style="margin-top:10px;gap:20px">${chk('mess.elec.on','Elektrische Prüfung (CEI 64-8/6)',d,{rr:1})}${chk('mess.press.on','Druck-/Dichtheitsprüfung',d,{rr:1})}${chk('mess.flue.on','Abgas-/Verbrennungsanalyse',d,{rr:1})}</div></div>
+   <div class="row" style="margin-top:10px;gap:20px">${W!=='hsg'||e.on?chk('mess.elec.on','Elektrische Prüfung (CEI 64-8/6)',d,{rr:1}):''}${W!=='el'||p.on?chk('mess.press.on','Druck-/Dichtheitsprüfung',d,{rr:1}):''}${W!=='el'||f.on?chk('mess.flue.on','Abgas-/Verbrennungsanalyse',d,{rr:1}):''}${W!=='el'?chk('mess.inb.on','Inbetriebnahme Wärmeerzeuger',d,{rr:1}):''}</div></div>
   ${e.on?`<div class="card"><h3 style="margin-top:0">Elektrische Prüfung – Verifiche CEI 64-8/6</h3>
    <div class="grid">${sel('mess.elec.net','Netzsystem',d,[['TT','TT'],['TN-S','TN-S'],['TN-C-S','TN-C-S'],['IT','IT']],{rr:1})}${inp('mess.elec.volt','Nennspannung',d)}
    ${inp('mess.elec.re','Erdungswiderstand RE (Ω)',d,{rr:1})}${inp('mess.elec.idnMain','größter IΔn (mA)',d,{rr:1})}</div>
@@ -843,11 +881,15 @@ function tMess(d){
    ${p.rows.length?`<div style="overflow:auto"><table class="t"><thead><tr><th>#</th><th>Anlagenteil</th><th>Medium</th><th>Prüfdruck (bar/mbar)</th><th>Dauer (min)</th><th>Druck Beginn</th><th>Druck Ende</th><th>zul. Abfall</th><th>Ergebnis</th><th></th></tr></thead><tbody>
    ${p.rows.map((r,i)=>`<tr><td>${i+1}</td><td>${cell(`mess.press.rows.${i}.sect`,d,{ph:'z. B. Trinkwasser KW/WW'})}</td><td>${cell(`mess.press.rows.${i}.medium`,d,{options:[['Wasser','Wasser'],['Luft','Luft'],['Inertgas','Inertgas (N₂)'],['Gas','Betriebsgas']]})}</td><td>${cell(`mess.press.rows.${i}.ptest`,d,{w:80})}</td><td>${cell(`mess.press.rows.${i}.dur`,d,{w:60})}</td><td>${cell(`mess.press.rows.${i}.p0`,d,{w:70,rr:1})}</td><td>${cell(`mess.press.rows.${i}.p1`,d,{w:70,rr:1})}</td><td>${cell(`mess.press.rows.${i}.maxDrop`,d,{w:70,rr:1})}</td><td>${resCell(evalPress(r))}</td><td><button class="btn sm del" data-act="prowDel" data-i="${i}">✕</button></td></tr>`).join('')}
    </tbody></table></div>`:''}
-   <button class="btn sm" data-act="prowAdd" style="margin-top:8px">+ Prüfabschnitt</button>
+   <div class="row" style="margin-top:8px;gap:6px"><button class="btn sm" data-act="prowAdd">+ Prüfabschnitt</button>${W!=='el'?`<span class="hint">Vorlage:</span>${d.gewerke.includes('d')?'<button class="btn sm" data-act="prowVorl" data-k="tw">+ Trinkwasser</button><button class="btn sm" data-act="prowVorl" data-k="ab">+ Abwasser</button>':''}${d.gewerke.includes('c')?'<button class="btn sm" data-act="prowVorl" data-k="hz">+ Heizkreis</button><button class="btn sm" data-act="prowVorl" data-k="fbh">+ Fußbodenheizung</button>':''}${d.gewerke.includes('e')?'<button class="btn sm" data-act="prowVorl" data-k="gas">+ Gasleitung</button>':''}`:''}</div>
    <div class="grid" style="margin-top:10px">${chk('mess.press.flush','Anlage gespült / Inbetriebnahme durchgeführt',d)}${txa('mess.press.remark','Bemerkungen',d,{rows:2})}</div></div>`:''}
   ${f.on?`<div class="card"><h3 style="margin-top:0">Abgas- / Verbrennungsanalyse (UNI 10389-1)</h3><div class="grid">
    ${inp('mess.flue.gen','Wärmeerzeuger (Hersteller/Typ)',d,{cls:'w2'})}${inp('mess.flue.fuel','Brennstoff',d)}${inp('mess.flue.tf','Abgastemperatur (°C)',d)}${inp('mess.flue.ta','Verbrennungsluft (°C)',d)}
-   ${inp('mess.flue.o2','O₂ (%)',d)}${inp('mess.flue.co2','CO₂ (%)',d)}${inp('mess.flue.co','CO unverdünnt (ppm)',d)}${inp('mess.flue.eta','Verbrennungswirkungsgrad (%)',d)}</div></div>`:''}`;
+   ${inp('mess.flue.o2','O₂ (%)',d)}${inp('mess.flue.co2','CO₂ (%)',d)}${inp('mess.flue.co','CO unverdünnt (ppm)',d)}${inp('mess.flue.eta','Verbrennungswirkungsgrad (%)',d)}</div></div>`:''}
+  ${ib.on?`<div class="card"><h3 style="margin-top:0">Inbetriebnahme Wärmeerzeuger</h3><div class="grid">
+   ${inp('mess.inb.sv','Sicherheitsventil Ansprechdruck (bar)',d,{ph:'z. B. 3'})}${inp('mess.inb.ag','Ausdehnungsgefäß Vordruck (bar)',d,{ph:'z. B. 1,5'})}${inp('mess.inb.anl','Anlagendruck kalt (bar)',d,{ph:'z. B. 1,8'})}
+   ${inp('mess.inb.haerte','Füllwasser Härte (°f) – UNI 8065',d)}${inp('mess.inb.ph','Füllwasser pH',d)}${inp('mess.inb.vl','Vorlauftemperatur eingestellt (°C)',d)}
+   ${chk('mess.inb.entl','Anlage entlüftet, Sicherheitseinrichtungen geprüft',d)}${chk('mess.inb.einw','Betreiber eingewiesen, Unterlagen übergeben',d)}</div></div>`:''}`;
 }
 
 /* ---- Schaltschema ---- */
@@ -939,7 +981,7 @@ function tHyd(d){const P=d.projekt&&(KD.projekte||[]).find(x=>x.id===d.projekt),
   :d.projekt?`<p class="hint" style="margin:10px 0 0">Mit Projekt ${esc(d.projekt)} ist noch kein Hydraulikschema verbunden. „Hydraulikschema anlegen / zuordnen“ öffnet das Hydraulikschema beim Projekt.</p>`
   :`<p class="hint" style="margin:10px 0 0">Diese Erklärung ist keinem Projekt zugeordnet. Das Hydraulikschema bitte unter „Anhänge“ (Kategorie „Schema / Plan“) als PDF beilegen.</p>`}</div>
   <p class="hint">Wird für diese Anlage doch ein Elektro-Schaltplan gebraucht (z. B. Wärmepumpe): <a href="#" data-act="hydElektro">Stromlaufplan anzeigen</a></p>`}
-function tSchema(d){if(istHyd(d)&&!S.schemaElektro)return tHyd(d);
+function tSchema(d){const w=wegOf(d);if((w==='hsg'||(w==='mix'&&istHyd(d)))&&!S.schemaElektro)return tHyd(d);
   const locked=d.status==='abgeschlossen';
   if(!d.slp){
     if(d.boards.length&&d.slpVorschlag)return `<div class="card"><h3 style="margin-top:0">Schaltschema-Vorschlag aus Projekt ${esc(d.slpVorschlag)}</h3>
@@ -1234,7 +1276,7 @@ async function buildPrint(d){
   }
   /* Messprotokoll */
   const m=d.mess;
-  if(m.elec.on||m.press.on||m.flue.on){
+  if(m.elec.on||m.press.on||m.flue.on||(m.inb&&m.inb.on)){
     let q=sub('Prüf- und Messprotokoll','Verbale di verifica e misure');
     q+=`<div class="kv"><div>${L('Prüfdatum','Data verifica')}: <b>${fmtD(m.date)}</b></div><div>${L('Prüfer','Verificatore')}: <b>${esc(m.tester)}</b></div><div>${L('Messgerät','Strumento')}: <b>${esc([m.instrument,m.serial&&'SN '+m.serial].filter(Boolean).join(' '))}</b></div><div>${L('Kalibrierung','Taratura')}: <b>${esc(m.calib)}</b></div></div>`;
     if(m.elec.on){const e=m.elec;const tt=ttCheck(e);
@@ -1258,6 +1300,12 @@ async function buildPrint(d){
       <table class="dt"><tbody><tr><th>${L('Wärmeerzeuger','Generatore')}</th><td colspan="3">${esc(f.gen)}</td><th>${L('Brennstoff','Combustibile')}</th><td>${esc(f.fuel)}</td></tr>
       <tr><th>${L('Abgastemp.','T fumi')}</th><td>${esc(f.tf)} °C</td><th>${L('Lufttemp.','T aria')}</th><td>${esc(f.ta)} °C</td><th>O₂</th><td>${esc(f.o2)} %</td></tr>
       <tr><th>CO₂</th><td>${esc(f.co2)} %</td><th>CO</th><td>${esc(f.co)} ppm</td><th>η</th><td>${esc(f.eta)} %</td></tr></tbody></table>`;
+    }
+    if(m.inb&&m.inb.on){const b=m.inb,v=(x,u)=>x?esc(x)+(u?' '+u:''):'–';
+      q+=`<h4 style="font-size:10pt">${L('Inbetriebnahme Wärmeerzeuger','Messa in servizio generatore')}</h4>
+      <table class="dt"><tbody><tr><th>${L('Sicherheitsventil','Valvola di sicurezza')}</th><td>${v(b.sv,'bar')}</td><th>${L('Ausdehnungsgefäß Vordruck','Precarica vaso espansione')}</th><td>${v(b.ag,'bar')}</td><th>${L('Anlagendruck','Pressione impianto')}</th><td>${v(b.anl,'bar')}</td></tr>
+      <tr><th>${L('Härte Füllwasser','Durezza acqua')}</th><td>${v(b.haerte,'°f')}</td><th>pH</th><td>${v(b.ph)}</td><th>${L('Vorlauf','Mandata')}</th><td>${v(b.vl,'°C')}</td></tr></tbody></table>
+      <p>${CB(b.entl)}${L('Anlage entlüftet, Sicherheitseinrichtungen geprüft','Impianto sfiatato, dispositivi di sicurezza verificati')}<br>${CB(b.einw)}${L('Betreiber eingewiesen, Unterlagen übergeben','Utente istruito, documentazione consegnata')}</p>`;
     }
     q+=`<div class="sig" style="grid-template-columns:1fr 1fr"><div><div style="height:40px"></div><div class="box">${L('Ort, Datum','Luogo, data')}: ${esc(co.city||'')}, ${fmtD(m.date)}</div></div><div>${sigFor(co,m.tester)?`<img src="${sigFor(co,m.tester)}">`:'<div style="height:40px"></div>'}<div class="box">${L('Prüfer','Il verificatore')}: ${esc(m.tester)}</div></div></div>`;
     pages.push(q);
@@ -1799,7 +1847,7 @@ const techAbg=(t,dat)=>!!(t&&t.bis&&t.bis<(dat||today()));
 /* Plan aus dem Projekt (Angebots-Assistent): Buchstabe → Techniker; Rest automatisch */
 function pfPlanGr(gs,P){const plan=(P&&P.dicoPlan)||[],T=techs();const m=new Map(),rest=[];
  gs.forEach(g=>{const e=plan.find(x=>(x.gewerke||[]).includes(g)&&T.some(t=>kNorm(t.name)===kNorm(x.tech)&&(t.abil||[]).includes(g)));if(e){const n=T.find(t=>kNorm(t.name)===kNorm(e.tech)).name;if(!m.has(n))m.set(n,[]);m.get(n).push(g)}else rest.push(g)});
- const out=[...m.entries()];pfGruppen(rest,plan.map(x=>x.tech).concat((P&&P.techniker)||[])).forEach(([t,g])=>{const e=out.find(x=>x[0]===t&&t);if(e)e[1].push(...g);else out.push([t,g])});return out}
+ const out=[...m.entries()];pfGruppen(rest,plan.map(x=>x.tech).concat((P&&P.techniker)||[])).forEach(([t,g])=>{const e=out.find(x=>x[0]===t&&t);if(e)e[1].push(...g);else out.push([t,g])});return out.flatMap(([t,g])=>{const e=g.filter(x=>!WEG_G.hsg.includes(x)),h=g.filter(x=>WEG_G.hsg.includes(x));return [e.length?[t,e]:null,h.length?[t,h]:null].filter(Boolean)})}
 function pfGruppen(gs,pref){pref=(pref||[]).map(kNorm);let rem=[...new Set(gs||[])];const out=[];
  const T=techs().map((t,i)=>({t,i,p:pref.includes(kNorm(t.name))?0:1,x:techAbg(t)?1:0}));
  while(rem.length){let best=null,bc=0;
@@ -1821,7 +1869,7 @@ async function pfMake(){const {P,b,sv}=PF;const gs=pfGewSel();if(!gs.length){toa
  const arbeiten=(P.positionen||[]).filter(p=>POS_GEW(p).length).slice(0,8).map(p=>`${String(p.menge).replace('.',',')}× ${p.n}`).join(', ');
  const made=[];
  for(const [tech,grp] of pfPlanGr(gs,P)){
-  const d=newDecl(grp[0]);d.gewerke=grp.slice();d.projekt=P.id;d.art=art;d.customerId=c?c.id:'';d.objectId=o?o.id:'';
+  const d=newDecl(grp[0],wegAus(grp)||'el');d.gewerke=grp.slice();d.projekt=P.id;if(d.weg==='hsg'){d.mess.elec.on=false;d.mess.press.on=true}d.art=art;d.customerId=c?c.id:'';d.objectId=o?o.id:'';
   d.desc=[P.titel,arbeiten?'Hauptarbeiten: '+arbeiten:''].filter(Boolean).join('. ').slice(0,600);
   d.norms=[...new Set(grp)].map(g=>S.company.norms?.[g]||NORM_DEF[g]).join('; ');d.respTech=tech||pickResp(grp);d.mess.tester=d.respTech;d.alleg.schema=grp.includes('a')&&!!sch;
   if(mat)d.materials=(P.positionen||[]).filter(p=>POS_GEW(p).some(g=>grp.includes(g))).map(p=>({name:p.n,maker:'',type:'',qty:String(p.menge).replace('.',','),unit:p.e||'',mark:''}));
