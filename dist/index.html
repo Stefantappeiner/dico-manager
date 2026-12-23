@@ -70,6 +70,11 @@ table.t td input,table.t td select{padding:4px 6px;font-size:13px}
 .list-item{padding:9px 12px;border-bottom:1px solid #eef1f5;cursor:pointer}
 .list-item:hover{background:#f6f9fe}.list-item.on{background:var(--acc2)}
 .list-item small{display:block;color:var(--mut)}
+.frow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.frow .spacer{flex:1}.fchip{border:1px solid #d0d5dd;background:#fff;border-radius:16px;padding:4px 11px;font:inherit;font-size:12.5px;cursor:pointer}.fchip.on{background:#1d2433;color:#fff;border-color:#1d2433}
+.dseg{display:inline-flex;border:1px solid #d0d5dd;border-radius:9px;overflow:hidden;background:#fff}.dseg button{border:0;background:none;padding:6px 13px;font:inherit;font-size:13px;font-weight:600;color:#667085;cursor:pointer}.dseg button+button{border-left:1px solid #e3e7ee}.dseg button.on{background:#1d2433;color:#fff}
+details.mehr{position:relative;display:inline-block}details.mehr summary{list-style:none;cursor:pointer;border:1px solid #d0d5dd;border-radius:7px;padding:2px 9px;background:#fff;font-weight:700;color:#475467}details.mehr summary::-webkit-details-marker{display:none}
+.mmenu{position:absolute;right:0;top:calc(100% + 4px);background:#fff;border:1px solid #e3e7ee;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:6px;z-index:30;min-width:190px;display:flex;flex-direction:column}.mmenu button{border:0;background:none;text-align:left;padding:7px 10px;border-radius:6px;font:inherit;cursor:pointer;white-space:nowrap}.mmenu button:hover{background:#f2f4f7}.mmenu button.rot{color:#b42318}
+.btn.ghost{background:none;border-color:transparent}
 .edhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .edhead h1{margin:0}
 .spacer{flex:1}
@@ -538,6 +543,8 @@ function render(){
 
 async function act(name,ds,ev,el){
   const d=cur();
+  if(name==='mehr')return;
+  if(name==='fchip'){S.filter=Object.assign({},S.filter,{st:'',w:''},ds.k?{[ds.k]:ds.v}:{});render();return}
   if(name==='slpClose'){closeSlp();return}
   if(name==='slpEdit'){openSlp(d,'edit');return}
   if(name==='slpAssist'){openSlp(d,'assist');return}
@@ -682,42 +689,29 @@ function declMatches(d){
 }
 function vList(){
   const years=[...new Set(S.decls.map(d=>d.year))].sort((a,b)=>b-a);
-  const y=new Date().getFullYear();
   const rows=S.decls.filter(declMatches).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.seq-a.seq);
-  const noFirm=!S.company.name;
-  return `<div class="edhead"><h1>Konformitätserklärungen</h1><div class="spacer"></div>${kernOn()?'<button class="btn" data-act="projFrom">📋 Aus Projekt…</button>':''}<button class="btn pri" data-act="newDecl">+ Neue Erklärung</button></div>
+  const noFirm=!S.company.name,F=S.filter||{};
+  const chip=(k,v,t,n)=>`<button class="fchip${(k?F[k]===v:!F.st&&!F.w)?' on':''}" data-act="fchip" data-k="${k}" data-v="${v}">${t}${n!=null?' ('+n+')':''}</button>`;
+  const mehr=d=>`<details class="mehr"><summary data-act="mehr" title="Weitere Aktionen">⋯</summary><div class="mmenu"><button data-act="open" data-id="${d.id}">✏️ Öffnen</button><button data-act="print" data-id="${d.id}">📄 PDF / Druck</button><button data-act="dup" data-id="${d.id}">⧉ Kopie</button>${d.status==='abgeschlossen'?'':`<button class="rot" data-act="delDecl" data-id="${d.id}">🗑 Löschen</button>`}</div></details>`;
+  return `<div class="edhead"><h1>DiCo</h1><div class="spacer"></div><div class="dseg"><button class="on" data-nav="list">Erklärungen</button><button data-nav="company">Firmendaten</button></div>${kernOn()?'<button class="btn ghost" data-act="projFrom">aus Projekt …</button>':''}<button class="btn pri" data-act="newDecl">＋ Neue Erklärung</button></div>
   ${TAURI&&FDB.ohne?`<div class="card" style="border-color:#f0c36d;background:#fffaf0">⚠️ <b>Kein Datenkern eingestellt</b> – die Daten liegen nur im internen Programmspeicher. Bitte in HTT Büro den Datenkern-Ordner einstellen.</div>`:''}
   ${noFirm?`<div class="card" style="border-color:#f0c36d;background:#fffaf0">Bitte zuerst die <a href="#" data-nav="company">Firmendaten</a> ausfüllen (Name, Handelskammer-Nr., Logo, Unterschrift).</div>`:''}
-  <div class="stats">
-    <div class="stat"><b>${S.decls.length}</b><span>Erklärungen gesamt</span></div>
-    <div class="stat"><b>${S.decls.filter(d=>d.year===y).length}</b><span>im Jahr ${y}</span></div>
-    <div class="stat"><b>${S.decls.filter(d=>d.status==='entwurf').length}</b><span>Entwürfe offen</span></div>
-    <div class="stat"><b>${S.customers.length}</b><span>Kunden</span></div>
-  </div>
-  <div class="card" data-scope="filter">
-    <div class="row">
-      <label class="fld" style="flex:1;min-width:220px"><span>Suche (Nr., Kunde, Ort, Beschreibung)</span><input id="fq" value="${esc(S.filter.q)}" placeholder="z. B. Brixen Badsanierung"></label>
-      <label class="fld"><span>Weg</span><select id="fw"><option value="">alle</option>${['el','hsg','mix'].filter(w=>w!=='mix'||S.decls.some(x=>wegOf(x)==='mix')).map(w=>`<option value="${w}" ${S.filter.w===w?'selected':''}>${WEG_IC[w]} ${WEG_N[w]} (${S.decls.filter(x=>wegOf(x)===w).length})</option>`).join('')}</select></label>
-      <label class="fld"><span>Gewerk</span><select id="fg"><option value="">alle</option>${Object.entries(GEW).map(([k,g])=>`<option value="${k}" ${S.filter.g===k?'selected':''}>${k}) ${g.s}</option>`).join('')}</select></label>
-      <label class="fld"><span>Jahr</span><select id="fy"><option value="">alle</option>${years.map(v=>`<option ${S.filter.y==v?'selected':''}>${v}</option>`).join('')}</select></label>
-      <label class="fld"><span>Status</span><select id="fs"><option value="">alle</option>${STATUS.map(([k,t])=>`<option value="${k}" ${S.filter.st===k?'selected':''}>${t}</option>`).join('')}</select></label>
-    </div>
-  </div>
-  <div class="card" style="padding:0;overflow:auto">
-  ${rows.length?`<table class="t"><thead><tr><th>Nr.</th><th>Datum</th><th>Weg</th><th>Gewerk</th><th>Kunde</th><th>Objekt</th><th>Beschreibung</th><th>Status</th><th></th></tr></thead><tbody>
+  <div class="frow">${chip('','','Alle',S.decls.length)}${chip('st','entwurf','Entwürfe',S.decls.filter(d=>d.status==='entwurf').length)}${['el','hsg','mix'].filter(w=>w!=='mix'||S.decls.some(x=>wegOf(x)==='mix')).map(w=>chip('w',w,WEG_IC[w]+' '+WEG_N[w])).join('')}<span class="spacer"></span><input id="fq" type="search" value="${esc(F.q||'')}" placeholder="🔍 Nr., Kunde, Ort …" style="width:260px"><select id="fy" style="width:auto"><option value="">alle Jahre</option>${years.map(v=>`<option ${F.y==v?'selected':''}>${v}</option>`).join('')}</select></div>
+  <div class="card" style="padding:0;overflow:visible">
+  ${rows.length?`<table class="t"><thead><tr><th>Nr.</th><th>Kunde · Anlage</th><th>Weg</th><th>Projekt</th><th>Datum</th><th>Status</th><th></th></tr></thead><tbody>
   ${rows.map(d=>{const c=custById(d.customerId),o=objById(d.objectId);return `<tr class="click" data-act="open" data-id="${d.id}">
-    <td><b>${esc(d.nr)}</b></td><td>${fmtD(d.date)}</td><td><span class="wegchip wc-${wegOf(d)}">${WEG_IC[wegOf(d)]} ${WEG_K[wegOf(d)]}</span></td><td>${d.gewerke.map(g=>`<span class="badge g" title="${esc(GEW[g].s)}">${g}) ${esc(GEW[g].s)}</span>`).join('')}</td>
-    <td>${esc(c?.name||'–')}</td><td>${esc(o?[o.label,o.comune].filter(Boolean).join(', '):'–')}</td><td>${esc((d.desc||'').slice(0,60))}</td>
-    <td><span class="badge st-${d.status}">${STATUS.find(s=>s[0]===d.status)?.[1]}</span></td>
-    <td style="white-space:nowrap"><button class="btn sm" data-act="print" data-id="${d.id}">PDF/Druck</button> <button class="btn sm" data-act="dup" data-id="${d.id}">Kopie</button> ${d.status==='abgeschlossen'?'<span class="hint" title="Abgeschlossen – gesperrt">🔒</span>':`<button class="btn sm del" data-act="delDecl" data-id="${d.id}">Löschen</button>`}</td></tr>`}).join('')}
-  </tbody></table>`:`<div class="empty">${S.decls.length?'Keine Treffer für diesen Filter.':'Noch keine Erklärungen. Mit „+ Neue Erklärung“ beginnen.'}</div>`}
+    <td><b>${esc(d.nr)}</b></td><td>${esc(c?.name||'–')}${o?' · '+esc([o.label,o.comune].filter(Boolean).join(', ')):''}${d.desc?`<div class="hint">${esc(d.desc.slice(0,70))}</div>`:''}</td><td><span class="wegchip wc-${wegOf(d)}">${WEG_IC[wegOf(d)]} ${WEG_K[wegOf(d)]}</span></td><td>${esc(d.projekt||d.pnr||'')}</td><td>${fmtD(d.date)}</td>
+    <td><span class="badge st-${d.status}">${STATUS.find(s=>s[0]===d.status)?.[1]}</span>${d.status==='abgeschlossen'?' <span class="hint" title="Abgeschlossen – gesperrt">🔒</span>':''}</td>
+    <td style="text-align:right">${mehr(d)}</td></tr>`}).join('')}
+  </tbody></table>`:`<div class="empty">${S.decls.length?'Keine Treffer für diesen Filter.':'Noch keine Erklärungen – mit „＋ Neue Erklärung“ beginnen.'}</div>`}
   </div>`;
 }
 document.addEventListener('input',e=>{
   if(S.view!=='list')return;const id=e.target.id;
-  if(['fq','fg','fy','fs','fw'].includes(id)){S.filter={q:$('#fq').value,g:$('#fg').value,y:$('#fy').value,st:$('#fs').value,w:$('#fw').value};
+  if(['fq','fg','fy','fs','fw'].includes(id)){const g=(i,k)=>{const el=$('#'+i);return el?el.value:(S.filter[k]||'')};S.filter={q:g('fq','q'),g:g('fg','g'),y:g('fy','y'),st:g('fs','st'),w:g('fw','w')};
     const pos=e.target.selectionStart;rerenderKeep(id,pos)}
 });
+document.addEventListener('click',e=>{document.querySelectorAll('details.mehr[open]').forEach(d=>{if(!d.contains(e.target)||e.target.closest('.mmenu button'))d.removeAttribute('open')})});
 function rerenderKeep(id,pos){render();const el=$('#'+id);if(el){el.focus();if(pos!=null&&el.setSelectionRange)try{el.setSelectionRange(pos,pos)}catch(_){}}}
 
 /* ================= Ansicht: Editor ================= */
@@ -1379,7 +1373,7 @@ async function imgUpload(el){const f=el.files[0];if(!f)return;let url=await file
 function shrinkImg(url,max){return new Promise(r=>{const i=new Image();i.onload=()=>{const k=Math.min(1,max/Math.max(i.width,i.height));if(k===1)return r(url);const c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);r(c.toDataURL('image/png'))};i.onerror=()=>r(url);i.src=url})}
 function vCompany(){
   const c=S.company;
-  return `<h1>Firmendaten</h1><div data-scope="company">
+  return `<div class="edhead"><h1>DiCo</h1><div class="spacer"></div><div class="dseg"><button data-nav="list">Erklärungen</button><button class="on" data-nav="company">Firmendaten</button></div></div><div data-scope="company">
   <div class="card"><h3 style="margin-top:0">Unternehmen</h3><div class="grid">
    ${firmaZD()?`<div class="hint full" style="margin-bottom:4px">🔗 Name, Adresse, Kontakt, MwSt-Nr. und Logo gelten für alle Apps und werden in <b>HTT Büro</b> (Stammdaten → Firma) gepflegt. Inhaber, Verantwortliche, Eintragungen, Stempel und Unterschriften bleiben hier in DiCo.</div>`:''}
    ${inp('name','Firmenname',c,{cls:'w2',ro:firmaZD()})}${inp('owner','Inhaber / gesetzl. Vertreter (Erklärender)',c)}
