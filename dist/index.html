@@ -1917,8 +1917,8 @@ async function pdfSave(d){const W=window.__TAURI__;if(!W||!W.core){doPrint(d);re
   toast('PDF gespeichert: Desktop'+extra)}
  catch(e){if(confirm('PDF konnte nicht direkt gespeichert werden:\n'+e+'\n\nStattdessen den Druckdialog öffnen?'))doPrint(d)}}
 function kStart(){(async()=>{try{const W=window.__TAURI__;if(W&&W.path)KVOR=kPj(await W.path.documentDir(),'HTT-Daten')}catch(e){}
- const zp=await HTT.kernPfad();S.kernZ=zp||'';if(zp&&(!KC().an||KC().pfad!==zp)){setTimeout(async()=>{toast('Datenkern-Ordner aus HTT Büro – bitte Vorschau prüfen');await go('kern');const i=$('#kPfad');if(i)i.value=zp;kConnect()},1200);return}
- if(kernOn())await kernSyncD(false);setInterval(()=>kernSyncD(false),300000);setInterval(dicoAuftrag,4000);setTimeout(dicoAuftrag,2500);setInterval(dicoEntwuerfe,15000);setTimeout(dicoEntwuerfe,3500)})()}
+ const zp=await HTT.kernPfad();S.kernZ=zp||'';if(zp&&(!KC().an||KC().pfad!==zp)){setTimeout(async()=>{toast('Datenkern-Ordner aus HTT Büro – bitte Vorschau prüfen');await go('kern');const i=$('#kPfad');if(i)i.value=zp;kConnect()},1200);window.HTT_BEREIT=true;return}
+ if(kernOn())await kernSyncD(false);window.HTT_BEREIT=true;setInterval(()=>kernSyncD(false),300000);setInterval(dicoAuftrag,4000);setTimeout(dicoAuftrag,2500);setInterval(dicoEntwuerfe,15000);setTimeout(dicoEntwuerfe,3500)})()}
 
 /* ================= Start ================= */
 
